@@ -12,7 +12,7 @@ use super::{
 use crate::interp::{apply_vis, Flow, Interp};
 use crate::runtime::Runtime;
 use crate::value::{
-    new_class, Class, ExObj, Method, ObjObj, ProcKind, ProcObj, RangeObj, RtResult, Value, Vis,
+    new_class, Class, ExObj, ExVal, Method, ObjObj, ProcKind, ProcObj, RangeObj, RtResult, Value, Vis,
 };
 
 pub fn install(rt: &mut Runtime) {
@@ -31,6 +31,7 @@ pub fn install(rt: &mut Runtime) {
             ("proc", k_proc),
             ("loop", k_loop),
             ("block_given?", k_block_given),
+            ("iterator?", k_block_given),
             ("__method__", k_method_name),
             ("Integer", k_integer),
             ("Float", k_float),
@@ -55,6 +56,7 @@ pub fn install(rt: &mut Runtime) {
         "Object",
         &[
             ("==", o_eq),
+            ("!~", o_not_match),
             ("===", o_case_eq),
             ("!=", o_neq),
             ("===", o_eq),
@@ -71,6 +73,8 @@ pub fn install(rt: &mut Runtime) {
             ("kind_of?", o_is_a),
             ("instance_of?", o_instance_of),
             ("respond_to?", o_respond_to),
+            ("respond_to_missing?", o_respond_to_missing),
+            ("method_missing", o_method_missing),
             ("send", o_send),
             ("__send__", o_send),
             ("public_send", o_send),
@@ -98,6 +102,11 @@ pub fn install(rt: &mut Runtime) {
         .borrow_mut()
         .private_methods
         .insert("initialize".to_string());
+    {
+        let mut o = rt.object_class.borrow_mut();
+        o.private_methods.insert("respond_to_missing?".to_string());
+        o.private_methods.insert("method_missing".to_string());
+    }
 
     defs(
         rt,
@@ -164,6 +173,10 @@ pub fn install(rt: &mut Runtime) {
             ("const_get", m_const_get),
             ("const_set", m_const_set),
             ("remove_const", m_remove_const),
+            ("private_constant", m_private_constant),
+            ("public_constant", m_public_constant),
+            ("deprecate_constant", m_deprecate_constant),
+            ("module_function", m_module_function),
             ("class_eval", m_class_eval),
             ("module_eval", m_class_eval),
             ("class_exec", m_class_eval),
@@ -357,29 +370,66 @@ fn k_warn(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
     Ok(Value::Nil)
 }
 
-fn k_raise(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    match args.len() {
+fn k_raise(interp: &mut Interp, _recv: Value, mut args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    // A trailing keyword hash carrying `:cause` is the `cause:` argument.
+    let mut explicit_cause: Option<Value> = None;
+    if let Some(Value::Hash(h)) = args.last() {
+        let cause = {
+            let hb = h.borrow();
+            hb.entries.iter().find_map(|(k, v)| match k {
+                Value::Symbol(s) if &**s == "cause" => Some(v.clone()),
+                Value::Str(s) if s.borrow().s == "cause" => Some(v.clone()),
+                _ => None,
+            })
+        };
+        if let Some(c) = cause {
+            args.pop();
+            explicit_cause = Some(c);
+        }
+    }
+
+    let ex: ExVal = match args.len() {
         0 => {
-            let cur = interp.rt.borrow().current_exception.clone();
-            match cur {
-                Some(e) => Err(Flow::Error(Value::Ex(e))),
-                None => Err(interp.raise_exc("RuntimeError", "unhandled exception")),
+            if explicit_cause.is_some() {
+                return Err(interp.raise_exc(
+                    "ArgumentError",
+                    "only cause is given with no arguments",
+                ));
+            }
+            match interp.get_bang() {
+                Some(e) => e,
+                None => return Err(interp.raise_exc("RuntimeError", "unhandled exception")),
             }
         }
-        1 => Err(interp.raise_value(args[0].clone())),
-        _ => match &args[0] {
+        1 => match args[0].clone() {
+            Value::Ex(e) => e,
+            Value::Str(s) => {
+                let cls = interp.rt.borrow().class("RuntimeError");
+                ExObj::new(cls, s.borrow().s.clone())
+            }
+            Value::Class(c) => ExObj::new(c, ""),
+            _ => return Err(interp.type_error("exception class/object expected")),
+        },
+        2 => match &args[0] {
             Value::Class(c) => {
                 let msg = match &args[1] {
                     Value::Str(s) => s.borrow().s.clone(),
                     other => interp.to_s_value(other)?,
                 };
-                let ex = ExObj::new(c.clone(), msg);
-                interp.rt.borrow_mut().current_exception = Some(ex.clone());
-                Err(Flow::Error(Value::Ex(ex)))
+                ExObj::new(c.clone(), msg)
             }
-            _ => Err(interp.type_error("exception class/object expected")),
+            _ => return Err(interp.type_error("exception class/object expected")),
         },
-    }
+        n => {
+            return Err(interp.argument_error(format!(
+                "wrong number of arguments (given {n}, expected 0..2)"
+            )))
+        }
+    };
+
+    interp.apply_cause(&ex, explicit_cause.as_ref())?;
+    interp.rt.borrow_mut().current_exception = Some(ex.clone());
+    Err(Flow::Error(Value::Ex(ex)))
 }
 
 fn k_lambda(interp: &mut Interp, _recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
@@ -393,14 +443,14 @@ fn k_proc(interp: &mut Interp, _recv: Value, _args: Vec<Value>, b: Option<Rc<Pro
 }
 
 fn make_lambda(p: &Rc<ProcObj>) -> Rc<ProcObj> {
-    Rc::new(ProcObj {
+    Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
         lambda: true,
         kind: clone_kind(&p.kind),
     })
 }
 
 fn make_proc(p: &Rc<ProcObj>) -> Rc<ProcObj> {
-    Rc::new(ProcObj {
+    Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
         lambda: false,
         kind: clone_kind(&p.kind),
     })
@@ -708,6 +758,13 @@ fn o_neq(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcO
     Ok(Value::Bool(!interp.eq(&recv, &other)?))
 }
 
+fn o_not_match(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    // `!~` is allocated on Object as the negation of `=~`; a type (or a
+    // singleton) that defines `=~` is reached through it.
+    let r = interp.send(recv, "=~", args, None)?;
+    Ok(Value::Bool(!r.truthy()))
+}
+
 fn o_case_eq(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let other = arg(&args, 0);
     Ok(Value::Bool(interp.eq(&recv, &other)?))
@@ -793,20 +850,54 @@ fn o_instance_of(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<
 }
 
 fn o_respond_to(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    if args.is_empty() || args.len() > 2 {
+        return Err(interp.argument_error(format!(
+            "wrong number of arguments (given {}, expected 1..2)",
+            args.len()
+        )));
+    }
     let name = match arg(&args, 0) {
         Value::Symbol(s) => s.to_string(),
         Value::Str(s) => s.borrow().s.clone(),
         _ => return Err(interp.type_error("method name must be a Symbol or String")),
     };
     let include_private = args.get(1).map(Value::truthy).unwrap_or(false);
-    if !interp.respond_to(&recv, &name) {
-        return Ok(Value::Bool(false));
-    }
-    if include_private {
+    // A method is reachable when it exists and either the caller asked to see
+    // private names or it is public. Anything else -- missing, private when not
+    // asked for -- is offered to #respond_to_missing?.
+    let reachable = interp.respond_to(&recv, &name)
+        && (include_private
+            || interp.rt.borrow().method_visibility(&recv, &name) == Vis::Public);
+    if reachable {
         return Ok(Value::Bool(true));
     }
-    Ok(Value::Bool(
-        interp.rt.borrow().method_visibility(&recv, &name) == Vis::Public,
+    if interp.respond_to(&recv, "respond_to_missing?") {
+        let r = interp.send(
+            recv,
+            "respond_to_missing?",
+            vec![Value::symbol(name), Value::Bool(include_private)],
+            None,
+        )?;
+        return Ok(Value::Bool(r.truthy()));
+    }
+    Ok(Value::Bool(false))
+}
+
+fn o_respond_to_missing(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    Ok(Value::Bool(false))
+}
+
+fn o_method_missing(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    let name = match args.first() {
+        Some(Value::Symbol(s)) => s.to_string(),
+        Some(Value::Str(s)) => s.borrow().s.clone(),
+        _ => "?".to_string(),
+    };
+    let class = interp.rt.borrow().class_of(&recv);
+    let cls_name = class.borrow().name.clone();
+    Err(interp.raise_exc(
+        "NoMethodError",
+        format!("undefined method '{name}' for {cls_name}"),
     ))
 }
 
@@ -845,7 +936,7 @@ fn o_clone(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<Pr
 fn dup_value(interp: &mut Interp, recv: &Value, keep_frozen: bool) -> RtResult {
     let _ = interp;
     Ok(match recv {
-        Value::Str(s) => Value::Str(Rc::new(RefCell::new(crate::value::StrObj {
+        Value::Str(s) => Value::Str(Rc::new(RefCell::new(crate::value::StrObj { ivars: s.borrow().ivars.clone(),
             s: s.borrow().s.clone(),
             frozen: keep_frozen && s.borrow().frozen,
             class: s.borrow().class.clone(),
@@ -856,7 +947,7 @@ fn dup_value(interp: &mut Interp, recv: &Value, keep_frozen: bool) -> RtResult {
             },
             bytes: s.borrow().bytes.clone(),
         }))),
-        Value::Array(a) => Value::Array(Rc::new(RefCell::new(crate::value::ArrayObj {
+        Value::Array(a) => Value::Array(Rc::new(RefCell::new(crate::value::ArrayObj { ivars: a.borrow().ivars.clone(),
             elems: a.borrow().elems.clone(),
             frozen: keep_frozen && a.borrow().frozen,
             class: a.borrow().class.clone(),
@@ -870,11 +961,26 @@ fn dup_value(interp: &mut Interp, recv: &Value, keep_frozen: bool) -> RtResult {
             default_proc: h.borrow().default_proc.clone(),
             compare_by_identity: false,
         }))),
-        Value::Obj(o) => Value::Obj(Rc::new(RefCell::new(ObjObj {
+        Value::Obj(o) => Value::Obj(Rc::new(RefCell::new(ObjObj { frozen: keep_frozen && o.borrow().frozen,
             class: o.borrow().class.clone(),
             ivars: o.borrow().ivars.clone(),
-            singleton_methods: HashMap::new(),
+            singleton_methods: if keep_frozen {
+                o.borrow().singleton_methods.clone()
+            } else {
+                HashMap::new()
+            },
         }))),
+        Value::Ex(e) => {
+            let b = e.borrow();
+            Value::Ex(Rc::new(RefCell::new(ExObj {
+                class: b.class.clone(),
+                message: b.message.clone(),
+                ivars: b.ivars.clone(),
+                backtrace: b.backtrace.clone(),
+                cause: b.cause.clone(),
+                frozen: keep_frozen && b.frozen,
+            })))
+        }
         other => other.clone(),
     })
 }
@@ -893,6 +999,9 @@ fn o_then(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<Proc
 fn o_instance_variables(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let names: Vec<String> = match &recv {
         Value::Obj(o) => o.borrow().ivars.keys().cloned().collect(),
+        Value::Str(s) => s.borrow().ivars.keys().cloned().collect(),
+        Value::Array(a) => a.borrow().ivars.keys().cloned().collect(),
+        Value::Proc(p) => p.ivars.borrow().keys().cloned().collect(),
         Value::Hash(h) => h.borrow().ivars.keys().cloned().collect(),
         Value::Ex(e) => e.borrow().ivars.keys().cloned().collect(),
         Value::Class(c) => c.borrow().ivars.keys().cloned().collect(),
@@ -935,8 +1044,12 @@ fn o_ivar_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<
 
 fn o_remove_ivar(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let name = ivar_name(interp, &args)?;
+    super::check_writable(interp, &recv)?;
     let removed = match &recv {
         Value::Obj(o) => o.borrow_mut().ivars.remove(&name),
+        Value::Str(s) => s.borrow_mut().ivars.remove(&name),
+        Value::Array(a) => a.borrow_mut().ivars.remove(&name),
+        Value::Proc(p) => p.ivars.borrow_mut().remove(&name),
         Value::Ex(e) => e.borrow_mut().ivars.remove(&name),
         Value::Class(c) => c.borrow_mut().ivars.remove(&name),
         _ => None,
@@ -1046,8 +1159,11 @@ fn m_module_dup(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<
         c.protected_methods = s.protected_methods.clone();
         c.singleton_private_methods = s.singleton_private_methods.clone();
         c.singleton_protected_methods = s.singleton_protected_methods.clone();
+        c.private_constants = s.private_constants.clone();
+        c.deprecated_constants = s.deprecated_constants.clone();
     }
     drop(s);
+    copy.borrow_mut().dup_of = Some(src.clone());
     Ok(Value::Class(copy))
 }
 
@@ -1230,6 +1346,7 @@ fn m_noop(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<P
 }
 
 fn k_extend(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    super::check_writable(interp, &recv)?;
     for a in args {
         let m = match a {
             Value::Class(m) => m,
@@ -1249,7 +1366,7 @@ fn k_extend(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
 fn k_instance_eval(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
     let p = need_block(interp, &b)?;
     let dclass = interp.rt.borrow().class_of(&recv);
-    let reclassed = Rc::new(ProcObj {
+    let reclassed = Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
         lambda: p.lambda,
         kind: match &p.kind {
             ProcKind::Ruby {
@@ -1390,23 +1507,68 @@ fn const_name(interp: &mut Interp, v: &Value) -> Result<String, Flow> {
     Ok(n)
 }
 
-fn resolve_const_path(interp: &Interp, base: &Class, name: &str) -> Option<Value> {
-    let (mut cur, path) = match name.strip_prefix("::") {
-        Some(rest) => (interp.rt.borrow().object_class.clone(), rest),
-        None => (base.clone(), name),
+fn const_lookup_first(interp: &Interp, base: &Class, seg: &str, inherit: bool) -> Option<Value> {
+    let rt = interp.rt.borrow();
+    if inherit {
+        if let Some(v) = rt.const_in(base, seg) {
+            return Some(v);
+        }
+        // A module (which has no superclass) looks in Object last.
+        if base.borrow().is_module {
+            return rt.const_in(&rt.object_class, seg);
+        }
+        None
+    } else {
+        base.borrow().constants.get(seg).cloned()
+    }
+}
+
+fn resolve_const_path(
+    interp: &mut Interp,
+    base: &Class,
+    name: &str,
+    inherit: bool,
+) -> Result<Option<Value>, Flow> {
+    let absolute = name.starts_with("::");
+    let path = name.trim_start_matches("::");
+    let segs: Vec<&str> = path.split("::").filter(|s| !s.is_empty()).collect();
+    if segs.is_empty() {
+        return Ok(None);
+    }
+    let base = if absolute {
+        interp.rt.borrow().object_class.clone()
+    } else {
+        base.clone()
+    };
+    let first_inherit = inherit && !absolute;
+    let mut cur = match const_lookup_first(interp, &base, segs[0], first_inherit) {
+        Some(Value::Class(c)) => c,
+        Some(v) => {
+            if segs.len() > 1 {
+                return Err(interp.type_error("not a class/module"));
+            }
+            return Ok(Some(v));
+        }
+        None => return Ok(None),
     };
     let mut val = Value::Class(cur.clone());
-    for seg in path.split("::").filter(|s| !s.is_empty()) {
-        match interp.rt.borrow().const_in(&cur, seg) {
+    for (i, seg) in segs.iter().enumerate().skip(1) {
+        let found = { cur.borrow().constants.get(*seg).cloned() };
+        match found {
             Some(Value::Class(c)) => {
                 cur = c.clone();
                 val = Value::Class(c);
             }
-            Some(v) => val = v,
-            None => return None,
+            Some(other) => {
+                if i + 1 < segs.len() {
+                    return Err(interp.type_error("not a class/module"));
+                }
+                val = other;
+            }
+            None => return Ok(None),
         }
     }
-    Some(val)
+    Ok(Some(val))
 }
 
 fn m_remove_const(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
@@ -1419,48 +1581,188 @@ fn m_remove_const(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option
     }
     let name = const_name(interp, &arg(&args, 0))?;
     let removed = class.borrow_mut().constants.remove(&name);
+    class.borrow_mut().private_constants.remove(&name);
+    class.borrow_mut().deprecated_constants.remove(&name);
     match removed {
         Some(v) => Ok(v),
         None => Err(interp.raise_exc("NameError", format!("constant {name} not defined"))),
     }
 }
 
+fn const_vis_name(interp: &mut Interp, v: &Value) -> Result<String, Flow> {
+    match v {
+        Value::Symbol(s) => Ok(s.to_string()),
+        Value::Str(s) => Ok(s.borrow().s.clone()),
+        _ => Err(interp.type_error("constant name must be a Symbol or String")),
+    }
+}
+
+fn m_private_constant(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    let class = match &recv {
+        Value::Class(c) => c.clone(),
+        _ => return Err(interp.type_error("private_constant called on non-module")),
+    };
+    if class.borrow().frozen {
+        return Err(interp.raise_exc("FrozenError", "can't modify frozen module"));
+    }
+    for a in &args {
+        let name = const_vis_name(interp, a)?;
+        if !class.borrow().constants.contains_key(&name) {
+            return Err(interp.raise_exc("NameError", format!("constant {name} not defined")));
+        }
+        class.borrow_mut().private_constants.insert(name);
+    }
+    Ok(recv)
+}
+
+fn m_public_constant(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    let class = match &recv {
+        Value::Class(c) => c.clone(),
+        _ => return Err(interp.type_error("public_constant called on non-module")),
+    };
+    if class.borrow().frozen {
+        return Err(interp.raise_exc("FrozenError", "can't modify frozen module"));
+    }
+    for a in &args {
+        let name = const_vis_name(interp, a)?;
+        if !class.borrow().constants.contains_key(&name) {
+            return Err(interp.raise_exc("NameError", format!("constant {name} not defined")));
+        }
+        class.borrow_mut().private_constants.remove(&name);
+    }
+    Ok(recv)
+}
+
+fn m_deprecate_constant(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    let class = match &recv {
+        Value::Class(c) => c.clone(),
+        _ => return Err(interp.type_error("deprecate_constant called on non-module")),
+    };
+    if class.borrow().frozen {
+        return Err(interp.raise_exc("FrozenError", "can't modify frozen module"));
+    }
+    for a in &args {
+        let name = const_vis_name(interp, a)?;
+        if !class.borrow().constants.contains_key(&name) {
+            return Err(interp.raise_exc("NameError", format!("constant {name} not defined")));
+        }
+        class.borrow_mut().deprecated_constants.insert(name);
+    }
+    Ok(recv)
+}
+
+fn m_module_function(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    let class = match &recv {
+        Value::Class(c) => c.clone(),
+        _ => return Err(interp.type_error("module_function called on non-class")),
+    };
+    if class.borrow().frozen {
+        return Err(interp.raise_exc("FrozenError", "can't modify frozen module"));
+    }
+    if args.is_empty() {
+        // Toggle mode: later `def`s also become module (singleton) methods.
+        class.borrow_mut().module_function_mode = true;
+        return Ok(Value::Nil);
+    }
+    let mut out = Vec::with_capacity(args.len());
+    for a in &args {
+        let name = match a {
+            Value::Symbol(s) => s.to_string(),
+            Value::Str(s) => s.borrow().s.clone(),
+            _ => return Err(interp.type_error("method name must be a Symbol or String")),
+        };
+        let m = class.borrow().methods.get(&name).cloned();
+        match m {
+            Some(m) => {
+                let mut c = class.borrow_mut();
+                c.singleton_methods.insert(name.clone(), m);
+                c.private_methods.insert(name.clone());
+                c.protected_methods.remove(&name);
+                out.push(a.clone());
+            }
+            None => {
+                return Err(interp.raise_exc("NameError", format!("undefined method `{name}'")))
+            }
+        }
+    }
+    Ok(if out.len() == 1 {
+        out.pop().unwrap()
+    } else {
+        Value::array(out)
+    })
+}
+
 fn m_const_defined(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let name = const_name(interp, &arg(&args, 0))?;
-    let inherit = arg(&args, 1).truthy();
+    let inherit = args.get(1).map(Value::truthy).unwrap_or(true);
     match &recv {
-        Value::Class(c) => {
-            if name.contains("::") {
-                return Ok(Value::Bool(resolve_const_path(interp, c, &name).is_some()));
-            }
-            let found = if inherit {
-                interp.rt.borrow().const_in(c, &name)
-            } else {
-                c.borrow().constants.get(&name).cloned()
-            };
-            Ok(Value::Bool(found.is_some()))
-        }
+        Value::Class(c) => Ok(Value::Bool(
+            resolve_const_path(interp, c, &name, inherit)?.is_some(),
+        )),
         _ => Ok(Value::Bool(false)),
     }
 }
 
 fn m_const_get(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let name = const_name(interp, &arg(&args, 0))?;
+    let inherit = args.get(1).map(Value::truthy).unwrap_or(true);
     let base = match &recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("const_get called on non-class")),
     };
-    if let Some(v) = resolve_const_path(interp, &base, &name) {
+    if let Some(v) = resolve_const_path(interp, &base, &name, inherit)? {
         return Ok(v);
     }
+    let first = name
+        .trim_start_matches("::")
+        .split("::")
+        .next()
+        .unwrap_or(name.as_str())
+        .to_string();
     let base_val = Value::Class(base);
     if interp.respond_to(&base_val, "const_missing") {
-        return interp.send(
+        let v = interp.send(
             base_val,
             "const_missing",
-            vec![Value::symbol(name)],
+            vec![Value::symbol(first)],
             None,
-        );
+        )?;
+        let rest: Vec<&str> = name
+            .trim_start_matches("::")
+            .split("::")
+            .skip(1)
+            .filter(|s| !s.is_empty())
+            .collect();
+        if rest.is_empty() {
+            return Ok(v);
+        }
+        let mut cur = match v {
+            Value::Class(c) => c,
+            _ => return Err(interp.type_error("not a class/module")),
+        };
+        let mut val = Value::Class(cur.clone());
+        for (i, seg) in rest.iter().enumerate() {
+            let found = { cur.borrow().constants.get(*seg).cloned() };
+            match found {
+                Some(Value::Class(c)) => {
+                    cur = c.clone();
+                    val = Value::Class(c);
+                }
+                Some(other) => {
+                    if i + 1 < rest.len() {
+                        return Err(interp.type_error("not a class/module"));
+                    }
+                    val = other;
+                }
+                None => {
+                    return Err(interp.raise_exc(
+                        "NameError",
+                        format!("uninitialized constant {name}"),
+                    ))
+                }
+            }
+        }
+        return Ok(val);
     }
     Err(interp.raise_exc(
         "NameError",
@@ -1489,7 +1791,7 @@ fn m_class_eval(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<R
         _ => return Err(interp.type_error("class_eval called on non-class")),
     };
     let p = need_block(interp, &b)?;
-    let reclassed = Rc::new(ProcObj {
+    let reclassed = Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
         lambda: p.lambda,
         kind: match &p.kind {
             ProcKind::Ruby {
@@ -1636,7 +1938,15 @@ fn m_alias_method(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option
             .singleton_methods
             .insert(new.clone(), m);
     } else {
-        target_class.borrow_mut().methods.insert(new.clone(), m);
+        let mut c = target_class.borrow_mut();
+        c.methods.insert(new.clone(), m);
+        // An alias carries the visibility of the method it copies.
+        if c.private_methods.contains(&old) {
+            c.private_methods.insert(new.clone());
+        }
+        if c.protected_methods.contains(&old) {
+            c.protected_methods.insert(new.clone());
+        }
     }
     Ok(Value::symbol(new))
 }
@@ -1664,6 +1974,7 @@ fn set_visibility(interp: &mut Interp, recv: Value, args: Vec<Value>, vis: Vis) 
         .map(|f| f.singleton_for.is_some())
         .unwrap_or(false);
     if args.is_empty() {
+        class.borrow_mut().module_function_mode = false;
         interp.set_default_vis(singleton, vis);
         return Ok(Value::Nil);
     }
@@ -1690,7 +2001,12 @@ fn set_visibility(interp: &mut Interp, recv: Value, args: Vec<Value>, vis: Vis) 
             apply_vis(&mut c, singleton, &name, vis);
         }
     }
-    Ok(Value::Nil)
+    // The visibility call answers the names it was given.
+    Ok(if args.len() == 1 {
+        args[0].clone()
+    } else {
+        Value::array(args)
+    })
 }
 
 fn m_include_p(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
@@ -1749,28 +2065,29 @@ fn c_new(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcOb
         return Ok(Value::Class(c));
     }
 
-    let name = class.borrow().name.clone();
+    // A class made by `dup`/`clone` keeps an empty name but remembers the class
+    // it copies; use that to pick the right value shape for `new`.
+    let name = {
+        let mut cur = class.clone();
+        loop {
+            let (n, d) = {
+                let b = cur.borrow();
+                (b.name.clone(), b.dup_of.clone())
+            };
+            if !n.is_empty() {
+                break n;
+            }
+            match d {
+                Some(src) => cur = src,
+                None => break String::new(),
+            }
+        }
+    };
     match name.as_str() {
         "Array" => {
-            let n = match args.first() {
-                None | Some(Value::Nil) => 0,
-                Some(_) => int(interp, &args, 0)?,
-            };
-            if n < 0 {
-                return Err(interp.argument_error("negative array size"));
-            }
-            let mut elems = Vec::new();
-            if let Some(p) = &b {
-                for i in 0..n {
-                    elems.push(interp.invoke_block(p, vec![Value::Int(i)])?);
-                }
-            } else {
-                let default = arg(&args, 1);
-                for _ in 0..n {
-                    elems.push(default.clone());
-                }
-            }
-            Ok(Value::array(elems))
+            let val = Value::array(Vec::new());
+            interp.send(val.clone(), "initialize", args, b)?;
+            Ok(val)
         }
         "Hash" => {
             if args.len() > 1 {
@@ -1812,6 +2129,7 @@ fn c_new(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcOb
                 begin,
                 end,
                 exclude_end,
+                class: None,
             })))
         }
         "Proc" => match b {
@@ -1821,7 +2139,7 @@ fn c_new(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcOb
         "Exception" | "StandardError" | "RuntimeError" | "ArgumentError" | "TypeError"
         | "NameError" | "NoMethodError" | "ZeroDivisionError" | "IndexError" | "KeyError"
         | "RangeError" | "StopIteration" | "FrozenError" | "NotImplementedError"
-        | "LocalJumpError" | "IOError" | "SystemCallError" | "ScriptError"
+        | "LocalJumpError" | "IOError" | "SystemCallError" | "ScriptError" | "SyntaxError"
         | "EncodingError" | "FloatDomainError" | "RegexpError" | "NoMemoryError"
         | "SystemExit" | "SystemStackError" => {
             let msg = match args.first() {
@@ -1829,12 +2147,30 @@ fn c_new(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcOb
                 Some(v) => interp.to_s_value(v)?,
             };
             let ex = ExObj::new(class.clone(), msg);
+            if class.borrow().name == "NameError" {
+                if let Some(n) = args.get(1) {
+                    ex.borrow_mut().ivars.insert("@name".to_string(), n.clone());
+                }
+            }
             if let Some(p) = b {
                 let _ = p;
             }
             Ok(Value::Ex(ex))
         }
         _ => {
+            // Instances of user subclasses of Range keep the Range value shape;
+            // they are frozen, so setting an ivar on one is refused.
+            if interp.rt.borrow().inherits_from_named(&class, "Range") {
+                let begin = arg(&args, 0);
+                let end = arg(&args, 1);
+                let exclude_end = args.get(2).map(Value::truthy).unwrap_or(false);
+                return Ok(Value::Range(Rc::new(RangeObj {
+                    begin,
+                    end,
+                    exclude_end,
+                    class: Some(class.clone()),
+                })));
+            }
             // Instances of user subclasses of String keep the String value
             // representation and just remember their class.
             if interp.rt.borrow().inherits_from_named(&class, "String") {
@@ -1860,7 +2196,7 @@ fn c_new(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcOb
                 }
                 return Ok(val);
             }
-            let obj = Rc::new(RefCell::new(ObjObj {
+            let obj = Rc::new(RefCell::new(ObjObj { frozen: false,
                 class: class.clone(),
                 ivars: HashMap::new(),
                 singleton_methods: HashMap::new(),
@@ -1875,7 +2211,7 @@ fn c_new(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcOb
 }
 
 fn reclass_proc(p: &Rc<ProcObj>, self_val: Value, class: Class) -> Rc<ProcObj> {
-    Rc::new(ProcObj {
+    Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
         lambda: p.lambda,
         kind: match &p.kind {
             ProcKind::Ruby {
@@ -1915,7 +2251,7 @@ fn c_allocate(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc
             if matches!(name.as_str(), "String") {
                 return Ok(Value::string(""));
             }
-            Ok(Value::Obj(Rc::new(RefCell::new(ObjObj {
+            Ok(Value::Obj(Rc::new(RefCell::new(ObjObj { frozen: false,
                 class: c.clone(),
                 ivars: HashMap::new(),
                 singleton_methods: HashMap::new(),

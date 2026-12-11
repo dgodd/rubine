@@ -107,6 +107,7 @@ impl Runtime {
             rt.add_class(name, Some("StandardError"));
         }
         rt.add_class("NameError", Some("StandardError"));
+        rt.add_class("SyntaxError", Some("ScriptError"));
         rt.add_class("NoMethodError", Some("NameError"));
         rt.add_class("KeyError", Some("IndexError"));
         rt.add_class("FrozenError", Some("RuntimeError"));
@@ -122,7 +123,7 @@ impl Runtime {
         rt.add_module("ObjectSpace");
 
         // `main` is an Object instance.
-        let main = Value::Obj(Rc::new(std::cell::RefCell::new(ObjObj {
+        let main = Value::Obj(Rc::new(std::cell::RefCell::new(ObjObj { frozen: false,
             class: object_class.clone(),
             ivars: HashMap::new(),
             singleton_methods: HashMap::new(),
@@ -226,7 +227,10 @@ impl Runtime {
                 .class
                 .clone()
                 .unwrap_or_else(|| self.class("Hash")),
-            Value::Range(_) => self.class("Range"),
+            Value::Range(r) => r
+                .class
+                .clone()
+                .unwrap_or_else(|| self.class("Range")),
             Value::Proc(_) => self.class("Proc"),
             Value::Obj(o) => o.borrow().class.clone(),
             Value::Class(c) => {
@@ -434,6 +438,16 @@ impl Runtime {
         for c in self.ancestors(class) {
             if let Some(v) = c.borrow().constants.get(name) {
                 return Some(v.clone());
+            }
+        }
+        None
+    }
+
+    /// The class in `class`'s ancestry that actually holds constant `name`.
+    pub fn const_owner(&self, class: &Class, name: &str) -> Option<Class> {
+        for c in self.ancestors(class) {
+            if c.borrow().constants.contains_key(name) {
+                return Some(c);
             }
         }
         None

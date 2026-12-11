@@ -236,7 +236,9 @@ pub fn freeze_value(interp: &mut Interp, v: &Value) -> RtResult {
         Value::Str(s) => s.borrow_mut().frozen = true,
         Value::Array(a) => a.borrow_mut().frozen = true,
         Value::Hash(h) => h.borrow_mut().frozen = true,
-        Value::Obj(_) | Value::Class(_) | Value::Ex(_) => {}
+        Value::Obj(o) => o.borrow_mut().frozen = true,
+        Value::Ex(e) => e.borrow_mut().frozen = true,
+        Value::Class(_) => {}
         Value::Nil
         | Value::Bool(_)
         | Value::Int(_)
@@ -257,6 +259,8 @@ pub fn is_frozen(v: &Value) -> bool {
         Value::Str(s) => s.borrow().frozen,
         Value::Array(a) => a.borrow().frozen,
         Value::Hash(h) => h.borrow().frozen,
+        Value::Obj(o) => o.borrow().frozen,
+        Value::Ex(e) => e.borrow().frozen,
         Value::Class(c) => c.borrow().frozen,
         Value::Nil | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Symbol(_) => true,
         _ => false,

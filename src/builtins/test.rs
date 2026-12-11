@@ -146,9 +146,15 @@ fn t_assert(interp: &mut Interp, _recv: Value, args: Vec<Value>, b: Option<Rc<Pr
     }
 }
 
-fn t_assert_equal(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_equal(interp: &mut Interp, _recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
     let expected = arg(&args, 0);
-    let actual = arg(&args, 1);
+    let actual = if args.len() > 1 {
+        arg(&args, 1)
+    } else if let Some(p) = &b {
+        interp.invoke_block(p, Vec::new())?
+    } else {
+        Value::Nil
+    };
     if interp.eq(&expected, &actual)? {
         Ok(Value::Nil)
     } else {

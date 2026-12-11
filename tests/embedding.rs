@@ -107,6 +107,7 @@ fn core_specs_pass() {
     // These mruby-core spec files are fully supported. They act as a
     // regression suite for the interpreter's language semantics.
     for name in [
+        "exception",
         "integer",
         "enumerable",
         "methods",
@@ -115,8 +116,16 @@ fn core_specs_pass() {
         "string",
         "symbol",
     ] {
-        let engine = Engine::new();
-        let report = engine.run_spec(&read_spec(name)).unwrap();
+        let source = read_spec(name);
+        // The evaluator is recursive, and some specs (exception's stack-overflow
+        // cases) need more stack than the default test thread provides. Run each
+        // spec on a thread with the same large stack the CLI uses.
+        let report = std::thread::Builder::new()
+            .stack_size(256 * 1024 * 1024)
+            .spawn(move || Engine::new().run_spec(&source).unwrap())
+            .unwrap()
+            .join()
+            .unwrap();
         assert!(
             report.success(),
             "spec {name} failed: {}",

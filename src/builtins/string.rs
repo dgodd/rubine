@@ -1,11 +1,12 @@
 //! String and Symbol.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::{arg, check_writable, defs, int, need_block, opt_int};
 use crate::interp::{Flow, Interp};
 use crate::runtime::Runtime;
-use crate::value::{inspect_string, utf8_char_len, ProcObj, RtResult, Value};
+use crate::value::{inspect_string, utf8_char_len, ProcObj, RtResult, StrObj, Value};
 
 pub fn install(rt: &mut Runtime) {
     defs(
@@ -246,7 +247,22 @@ fn s_self(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<Pr
     Ok(recv)
 }
 fn s_dup(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    Ok(new_str(s_of(&recv)))
+    // `dup` keeps the value's class and instance variables but drops singleton
+    // methods.
+    match &recv {
+        Value::Str(s) => {
+            let b = s.borrow();
+            Ok(Value::Str(Rc::new(RefCell::new(StrObj {
+                s: b.s.clone(),
+                frozen: false,
+                class: b.class.clone(),
+                singleton_methods: std::collections::HashMap::new(),
+                ivars: b.ivars.clone(),
+                bytes: b.bytes.clone(),
+            }))))
+        }
+        _ => Ok(recv),
+    }
 }
 fn s_freeze(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     if let Value::Str(s) = &recv {

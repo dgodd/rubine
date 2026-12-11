@@ -49,7 +49,7 @@ impl fmt::Debug for Value {
 
 impl Value {
     pub fn string(s: impl Into<String>) -> Value {
-        Value::Str(Rc::new(RefCell::new(StrObj {
+        Value::Str(Rc::new(RefCell::new(StrObj { ivars: std::collections::HashMap::new(),
             s: s.into(),
             frozen: false,
             class: None,
@@ -66,7 +66,7 @@ impl Value {
             Err(e) => {
                 let raw = e.into_bytes();
                 let s = String::from_utf8_lossy(&raw).into_owned();
-                Value::Str(Rc::new(RefCell::new(StrObj {
+                Value::Str(Rc::new(RefCell::new(StrObj { ivars: std::collections::HashMap::new(),
                     s,
                     frozen: false,
                     class: None,
@@ -79,7 +79,7 @@ impl Value {
 
     /// A string that is an instance of a user subclass of String.
     pub fn string_of_class(s: impl Into<String>, class: Class) -> Value {
-        Value::Str(Rc::new(RefCell::new(StrObj {
+        Value::Str(Rc::new(RefCell::new(StrObj { ivars: std::collections::HashMap::new(),
             s: s.into(),
             frozen: false,
             class: Some(class),
@@ -113,7 +113,7 @@ impl Value {
     }
 
     pub fn array(v: Vec<Value>) -> Value {
-        Value::Array(Rc::new(RefCell::new(ArrayObj {
+        Value::Array(Rc::new(RefCell::new(ArrayObj { ivars: std::collections::HashMap::new(),
             elems: v,
             frozen: false,
             class: None,
@@ -122,7 +122,7 @@ impl Value {
 
     /// An array whose `class` is a user subclass of Array.
     pub fn array_of_class(v: Vec<Value>, class: Class) -> Value {
-        Value::Array(Rc::new(RefCell::new(ArrayObj {
+        Value::Array(Rc::new(RefCell::new(ArrayObj { ivars: std::collections::HashMap::new(),
             elems: v,
             frozen: false,
             class: Some(class),
@@ -223,6 +223,7 @@ pub struct StrObj {
     /// Set when the string is an instance of a user subclass of String.
     pub class: Option<Class>,
     pub singleton_methods: HashMap<String, Method>,
+    pub ivars: HashMap<String, Value>,
     /// Raw bytes when `s` is not a faithful UTF-8 rendering (Ruby strings are
     /// byte strings, so `"\xFF"` has one byte, not a UTF-8 encoding of U+00FF).
     pub bytes: Option<Vec<u8>>,
@@ -283,6 +284,7 @@ pub struct ArrayObj {
     pub frozen: bool,
     /// Set when the array is an instance of a user subclass of Array.
     pub class: Option<Class>,
+    pub ivars: HashMap<String, Value>,
 }
 
 impl fmt::Debug for ArrayObj {
@@ -444,6 +446,10 @@ pub fn new_class(
         undef_methods: HashSet::new(),
         singleton_undef_methods: HashSet::new(),
         frozen: false,
+        dup_of: None,
+        private_constants: HashSet::new(),
+        deprecated_constants: HashSet::new(),
+        module_function_mode: false,
     }))
 }
 
@@ -464,6 +470,14 @@ pub struct ClassObj {
     pub undef_methods: HashSet<String>,
     pub singleton_undef_methods: HashSet<String>,
     pub frozen: bool,
+    /// When this class was produced by `dup`/`clone`, the class it copies, so
+    /// `Class.new` can still tell which core value shape it represents.
+    pub dup_of: Option<Class>,
+    pub private_constants: HashSet<String>,
+    pub deprecated_constants: HashSet<String>,
+    /// Set by the no-argument `module_function`; later `def`s also become
+    /// singleton methods and turn private.
+    pub module_function_mode: bool,
 }
 
 impl fmt::Debug for ClassObj {
@@ -572,11 +586,15 @@ pub struct RangeObj {
     pub begin: Value,
     pub end: Value,
     pub exclude_end: bool,
+    /// Set when the range is an instance of a user subclass of Range.
+    pub class: Option<Class>,
 }
 
 pub struct ProcObj {
     pub kind: ProcKind,
     pub lambda: bool,
+    pub ivars: std::cell::RefCell<HashMap<String, Value>>,
+    pub singleton_methods: std::cell::RefCell<HashMap<String, Method>>,
 }
 
 pub enum ProcKind {
@@ -615,7 +633,7 @@ impl fmt::Debug for ProcObj {
 
 impl ProcObj {
     pub fn from_block(block: &BlockLit, env: Rc<Env>, self_val: Value, defining_class: Class, yield_block: Option<Rc<ProcObj>>, super_name: Option<String>, super_class: Option<Class>) -> Rc<ProcObj> {
-        Rc::new(ProcObj {
+        Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
             lambda: false,
             kind: ProcKind::Ruby {
                 params: block.params.clone(),
@@ -632,7 +650,7 @@ impl ProcObj {
     }
 
     pub fn from_lambda(block: &BlockLit, env: Rc<Env>, self_val: Value, defining_class: Class, yield_block: Option<Rc<ProcObj>>, super_name: Option<String>, super_class: Option<Class>) -> Rc<ProcObj> {
-        Rc::new(ProcObj {
+        Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
             lambda: true,
             kind: ProcKind::Ruby {
                 params: block.params.clone(),
@@ -649,7 +667,7 @@ impl ProcObj {
     }
 
     pub fn native(f: Rc<dyn Fn(&mut Interp, Vec<Value>) -> RtResult>) -> Rc<ProcObj> {
-        Rc::new(ProcObj {
+        Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
             lambda: false,
             kind: ProcKind::Native(f),
         })
@@ -660,6 +678,7 @@ pub struct ObjObj {
     pub class: Class,
     pub ivars: HashMap<String, Value>,
     pub singleton_methods: HashMap<String, Method>,
+    pub frozen: bool,
 }
 
 pub type ExVal = Rc<RefCell<ExObj>>;
@@ -669,6 +688,8 @@ pub struct ExObj {
     pub message: String,
     pub ivars: HashMap<String, Value>,
     pub backtrace: Vec<String>,
+    pub cause: Option<ExVal>,
+    pub frozen: bool,
 }
 
 impl ExObj {
@@ -678,6 +699,8 @@ impl ExObj {
             message: message.into(),
             ivars: HashMap::new(),
             backtrace: Vec::new(),
+            cause: None,
+            frozen: false,
         }))
     }
 }

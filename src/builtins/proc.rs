@@ -98,7 +98,7 @@ fn p_inspect(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<Pro
 fn p_curry(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     // A single-step curry: calling the returned proc forwards all arguments.
     let p = proc_of(interp, &recv)?;
-    let inner = Rc::new(ProcObj {
+    let inner = Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
         lambda: true,
         kind: ProcKind::Native(Rc::new(move |i: &mut Interp, args: Vec<Value>| {
             i.invoke_block(&p, args)

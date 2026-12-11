@@ -33,6 +33,9 @@ pub fn install(rt: &mut Runtime) {
             ("insert", a_insert),
             ("length", a_length),
             ("size", a_length),
+            ("initialize", a_initialize),
+            ("initialize_copy", a_initialize_copy),
+            ("<=>", a_cmp),
             ("empty?", a_empty),
             ("clear", a_clear),
             ("index", a_index_of),
@@ -140,14 +143,18 @@ fn a_self(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcO
     Ok(recv)
 }
 fn a_dup(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    let (e, class) = match &recv {
-        Value::Array(a) => (a.borrow().elems.clone(), a.borrow().class.clone()),
-        _ => (Vec::new(), None),
-    };
-    Ok(match class {
-        Some(c) => Value::array_of_class(e, c),
-        None => Value::array(e),
-    })
+    match &recv {
+        Value::Array(a) => {
+            let b = a.borrow();
+            Ok(Value::Array(Rc::new(RefCell::new(ArrayObj {
+                elems: b.elems.clone(),
+                frozen: false,
+                class: b.class.clone(),
+                ivars: b.ivars.clone(),
+            }))))
+        }
+        _ => Ok(recv),
+    }
 }
 fn a_freeze(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     if let Value::Array(a) = &recv {
@@ -322,6 +329,85 @@ fn a_last(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Proc
     let start = e.len().saturating_sub(n as usize);
     Ok(Value::array(e[start..].to_vec()))
 }
+fn a_initialize(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+    check_writable(interp, &recv)?;
+    let a = arr(interp, &recv)?;
+    let elems: Vec<Value> = if args.is_empty() {
+        Vec::new()
+    } else if let Value::Array(other) = &args[0] {
+        if args.len() > 1 {
+            return Err(interp.argument_error("wrong number of arguments"));
+        }
+        other.borrow().elems.clone()
+    } else {
+        let n = int(interp, &args, 0)?;
+        if n < 0 {
+            return Err(interp.argument_error("negative array size"));
+        }
+        if args.len() > 2 {
+            return Err(interp.argument_error("wrong number of arguments"));
+        }
+        let n = n as usize;
+        if let Some(p) = &b {
+            let mut out = Vec::with_capacity(n);
+            for i in 0..n {
+                out.push(interp.invoke_block(p, vec![Value::Int(i as i64)])?);
+            }
+            out
+        } else {
+            let default = arg(&args, 1);
+            vec![default; n]
+        }
+    };
+    a.borrow_mut().elems = elems;
+    Ok(recv)
+}
+
+fn a_initialize_copy(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    check_writable(interp, &recv)?;
+    let other = arr(interp, &arg(&args, 0))?;
+    let elems = other.borrow().elems.clone();
+    arr(interp, &recv)?.borrow_mut().elems = elems;
+    Ok(recv)
+}
+
+fn a_cmp(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    let a = arr(interp, &recv)?;
+    let b = match arg(&args, 0) {
+        Value::Array(b) => b,
+        _ => return Ok(Value::Nil),
+    };
+    let ae = a.borrow().elems.clone();
+    let be = b.borrow().elems.clone();
+    for i in 0..ae.len().min(be.len()) {
+        let v = interp.send(ae[i].clone(), "<=>", vec![be[i].clone()], None)?;
+        let sign = match v {
+            Value::Nil => return Ok(Value::Nil),
+            Value::Int(n) => n.signum(),
+            Value::Float(f) => {
+                if f < 0.0 {
+                    -1
+                } else if f > 0.0 {
+                    1
+                } else if f == 0.0 {
+                    0
+                } else {
+                    return Ok(Value::Nil);
+                }
+            }
+            other => interp.expect_int(&other)?.signum(),
+        };
+        if sign != 0 {
+            return Ok(Value::Int(sign));
+        }
+    }
+    Ok(Value::Int(match ae.len().cmp(&be.len()) {
+        std::cmp::Ordering::Less => -1,
+        std::cmp::Ordering::Equal => 0,
+        std::cmp::Ordering::Greater => 1,
+    }))
+}
+
 fn a_length(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     Ok(Value::Int(arr(interp, &recv)?.borrow().elems.len() as i64))
 }

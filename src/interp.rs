@@ -37,6 +37,9 @@ pub struct Interp {
     pub frames: Vec<Frame>,
     pub output: String,
     depth: usize,
+    /// Depth of reentrant `#method_missing` dispatch, bounded to turn runaway
+    /// recursion into `SystemStackError` instead of a native stack overflow.
+    dispatch_depth: usize,
     /// Default visibility for method definitions in the current class bodies.
     vis_stack: Vec<VisScope>,
     /// Cached `->{}` procs keyed by (environment, literal) so that a lambda
@@ -57,6 +60,7 @@ impl Interp {
             frames: Vec::new(),
             output: String::new(),
             depth: 0,
+            dispatch_depth: 0,
             vis_stack: Vec::new(),
             lambda_cache: HashMap::new(),
         }
@@ -151,6 +155,11 @@ impl Interp {
                 return true;
             }
         }
+        if let Value::Proc(p) = recv {
+            if p.singleton_methods.borrow().contains_key(name) {
+                return true;
+            }
+        }
         if let Value::Class(c) = recv {
             if self.rt.borrow().find_singleton_method(c, name).is_some() {
                 return true;
@@ -162,6 +171,34 @@ impl Interp {
 
     pub fn write_out(&mut self, s: &str) {
         self.output.push_str(s);
+    }
+
+    /// Locate `#method_missing` for `recv` (a singleton one first, then the
+    /// class ancestry).
+    fn find_method_missing(&self, recv: &Value) -> Option<(Method, Option<Class>)> {
+        match recv {
+            Value::Obj(o) => {
+                if let Some(m) = o.borrow().singleton_methods.get("method_missing") {
+                    return Some((m.clone(), None));
+                }
+            }
+            Value::Str(s) => {
+                if let Some(m) = s.borrow().singleton_methods.get("method_missing") {
+                    return Some((m.clone(), None));
+                }
+            }
+            Value::Proc(p) => {
+                if let Some(m) = p.singleton_methods.borrow().get("method_missing") {
+                    return Some((m.clone(), None));
+                }
+            }
+            _ => {}
+        }
+        let class = self.rt.borrow().class_of(recv);
+        self.rt
+            .borrow()
+            .find_method(&class, "method_missing")
+            .map(|(m, o)| (m, Some(o)))
     }
 
     // ----- evaluation -----------------------------------------------------
@@ -288,6 +325,7 @@ impl Interp {
                     begin: av,
                     end: bv,
                     exclude_end: *excl,
+                    class: None,
                 })))
             }
             Node::Var(kind, name) => self.read_var(*kind, name, env),
@@ -296,6 +334,31 @@ impl Interp {
                     Some(e) => Some(self.eval(e, env)?),
                     None => None,
                 };
+                // A qualified lookup of a private constant is refused, unless
+                // the class has its own const_missing to answer it.
+                if let Some(Value::Class(sc)) = &scope_val {
+                    let owner = self.rt.borrow().const_owner(sc, name);
+                    if let Some(owner) = owner {
+                        let private = owner.borrow().private_constants.contains(name);
+                        if private {
+                            let scope_val = scope_val.clone().unwrap();
+                            if self.respond_to(&scope_val, "const_missing") {
+                                return self.send(
+                                    scope_val,
+                                    "const_missing",
+                                    vec![Value::symbol(name.clone())],
+                                    None,
+                                );
+                            }
+                            let full = format!("{}::{}", owner.borrow().name, name);
+                            return Err(self.raise_named_error(
+                                "NameError",
+                                format!("private constant {full} referenced"),
+                                name,
+                            ));
+                        }
+                    }
+                }
                 match self.lookup_const(scope_val.as_ref(), name) {
                     Some(v) => Ok(v),
                     None => {
@@ -786,23 +849,28 @@ impl Interp {
     /// Raise `NoMethodError` when an explicit-receiver call reaches a private
     /// (or, from outside the hierarchy, protected) method.
     fn check_call_visibility(&mut self, recv: &Value, name: &str) -> Result<(), Flow> {
-        // Attribute writers are always callable, even when private.
-        if name.ends_with('=') {
-            return Ok(());
-        }
         let vis = self.rt.borrow().method_visibility(recv, name);
+        let same_self = Value::identity_eq(&self.self_value(), recv);
+        let cls_name = self.rt.borrow().class_of(recv).borrow().name.clone();
         match vis {
             Vis::Public => Ok(()),
-            Vis::Private => Err(self.raise_exc(
-                "NoMethodError",
-                format!("private method `{name}' called for {}", self.describe(recv)),
-            )),
+            // A private method is reachable on `self` itself, but not through
+            // any other explicit receiver.
+            Vis::Private => {
+                if same_self {
+                    Ok(())
+                } else {
+                    Err(self.raise_exc(
+                        "NoMethodError",
+                        format!("private method '{name}' called for {cls_name}"),
+                    ))
+                }
+            }
             Vis::Protected => {
                 let class = self.rt.borrow().class_of(recv);
                 let owner = self.rt.borrow().find_method(&class, name).map(|(_, o)| o);
                 let self_v = self.self_value();
-                let same = Value::eql_shallow(&self_v, recv);
-                let allowed = same
+                let allowed = same_self
                     || match owner {
                         Some(o) => self.rt.borrow().is_a(&self_v, &o),
                         None => false,
@@ -812,7 +880,7 @@ impl Interp {
                 } else {
                     Err(self.raise_exc(
                         "NoMethodError",
-                        format!("protected method `{name}' called for {}", self.describe(recv)),
+                        format!("protected method '{name}' called for {cls_name}"),
                     ))
                 }
             }
@@ -872,6 +940,11 @@ impl Interp {
                         .singleton_methods
                         .insert(name.to_string(), method);
                 }
+                Value::Proc(p) => {
+                    p.singleton_methods
+                        .borrow_mut()
+                        .insert(name.to_string(), method);
+                }
                 _ => {}
             }
         } else if singleton {
@@ -893,10 +966,20 @@ impl Interp {
                 }
             }
         } else {
-            class.borrow_mut().methods.insert(name.to_string(), method);
-            let mut b = class.borrow_mut();
-            apply_vis(&mut b, false, name, def_vis);
-            drop(b);
+            if class.borrow().module_function_mode {
+                // In module_function toggle mode the instance-side copy turns
+                // private and a singleton copy is made.
+                let mut b = class.borrow_mut();
+                b.methods.insert(name.to_string(), method.clone());
+                b.singleton_methods.insert(name.to_string(), method);
+                b.private_methods.insert(name.to_string());
+                drop(b);
+            } else {
+                class.borrow_mut().methods.insert(name.to_string(), method);
+                let mut b = class.borrow_mut();
+                apply_vis(&mut b, false, name, def_vis);
+                drop(b);
+            }
             self.fire_method_added(Value::Class(class.clone()), name, false)?;
         }
         Ok(Value::symbol(name))
@@ -1023,8 +1106,7 @@ impl Interp {
                 let r = self.eval_nodes(body, &cenv);
                 self.vis_stack.pop();
                 self.frames.pop();
-                r?;
-                return Ok(class_val);
+                return r;
             } else {
                 match found {
                     Some(Value::Class(c)) => container = Some(c),
@@ -1068,7 +1150,15 @@ impl Interp {
                             if let Some(var) = &r.var {
                                 self.assign_target(var, exc.clone(), env)?;
                             }
+                            // `$!` names the handled exception for the body of
+                            // the clause only.
+                            let saved = self.get_bang();
+                            self.set_bang(match &exc {
+                                Value::Ex(e) => Some(e.clone()),
+                                _ => None,
+                            });
                             handled = Some(self.eval_nodes(&r.body, env));
+                            self.set_bang(saved);
                             break;
                         }
                     }
@@ -1086,7 +1176,14 @@ impl Interp {
                     if ensure.is_empty() {
                         return other;
                     }
+                    // While an `ensure` body runs during unwinding, `$!` names
+                    // the exception being carried; it is put back afterwards.
+                    let saved = self.get_bang();
+                    if let Err(Flow::Error(Value::Ex(e))) = &other {
+                        self.set_bang(Some(e.clone()));
+                    }
                     let ensure_res = self.eval_nodes(ensure, env);
+                    self.set_bang(saved);
                     return match ensure_res {
                         Err(e) => Err(e),
                         Ok(_) => other,
@@ -1184,10 +1281,26 @@ impl Interp {
         }
         match found {
             Some((m, c)) => self.invoke_method(recv, &name, m, Some(c), argv, blk),
-            None => Err(self.raise_exc(
-                "NoMethodError",
-                format!("super: no superclass method `{name}'"),
-            )),
+            None => {
+                // No superclass method: hand the call to #method_missing. A
+                // user-defined one runs; the default reports the missing
+                // superclass method by name.
+                match self.find_method_missing(&recv) {
+                    Some((m, owner)) if !matches!(m, Method::Native(_)) => {
+                        let mut call_args = Vec::with_capacity(argv.len() + 1);
+                        call_args.push(Value::symbol(name));
+                        call_args.extend(argv);
+                        self.invoke_method(recv, "method_missing", m, owner, call_args, blk)
+                    }
+                    _ => {
+                        let cls = self.rt.borrow().class_of(&recv).borrow().name.clone();
+                        Err(self.raise_exc(
+                            "NoMethodError",
+                            format!("no superclass method '{name}' for {cls}"),
+                        ))
+                    }
+                }
+            }
         }
     }
 
@@ -1207,7 +1320,16 @@ impl Interp {
                 let sv = scope
                     .as_ref()
                     .and_then(|s| self.eval(s, env).ok());
-                self.lookup_const(sv.as_ref(), name).is_some()
+                let private = match &sv {
+                    Some(Value::Class(c)) => self
+                        .rt
+                        .borrow()
+                        .const_owner(c, name)
+                        .map(|o| o.borrow().private_constants.contains(name))
+                        .unwrap_or(false),
+                    _ => false,
+                };
+                !private && self.lookup_const(sv.as_ref(), name).is_some()
             }
             Node::Call { recv, name, .. } => {
                 let cls = match recv {
@@ -1265,6 +1387,9 @@ impl Interp {
     pub fn get_ivar(&self, recv: &Value, name: &str) -> Value {
         match recv {
             Value::Obj(o) => o.borrow().ivars.get(name).cloned().unwrap_or(Value::Nil),
+            Value::Str(s) => s.borrow().ivars.get(name).cloned().unwrap_or(Value::Nil),
+            Value::Array(a) => a.borrow().ivars.get(name).cloned().unwrap_or(Value::Nil),
+            Value::Proc(p) => p.ivars.borrow().get(name).cloned().unwrap_or(Value::Nil),
             Value::Hash(h) => h.borrow().ivars.get(name).cloned().unwrap_or(Value::Nil),
             Value::Ex(e) => e.borrow().ivars.get(name).cloned().unwrap_or(Value::Nil),
             Value::Class(c) => c.borrow().ivars.get(name).cloned().unwrap_or(Value::Nil),
@@ -1278,6 +1403,28 @@ impl Interp {
                 o.borrow_mut().ivars.insert(name.to_string(), v.clone());
                 Ok(v)
             }
+            Value::Str(s) => {
+                if s.borrow().frozen {
+                    return Err(self.raise_exc("FrozenError", "can't modify frozen String"));
+                }
+                s.borrow_mut().ivars.insert(name.to_string(), v.clone());
+                Ok(v)
+            }
+            Value::Array(a) => {
+                if a.borrow().frozen {
+                    return Err(self.raise_exc("FrozenError", "can't modify frozen Array"));
+                }
+                a.borrow_mut().ivars.insert(name.to_string(), v.clone());
+                Ok(v)
+            }
+            Value::Proc(p) => {
+                p.ivars.borrow_mut().insert(name.to_string(), v.clone());
+                Ok(v)
+            }
+            Value::Range(_) => Err(self.raise_exc(
+                "ArgumentError",
+                "can't set instance variable on a frozen object",
+            )),
             Value::Hash(h) => {
                 h.borrow_mut().ivars.insert(name.to_string(), v.clone());
                 Ok(v)
@@ -1550,6 +1697,12 @@ impl Interp {
                 return self.invoke_method(recv, name, m, None, args, block);
             }
         }
+        if let Value::Proc(p) = &recv {
+            let m = p.singleton_methods.borrow().get(name).cloned();
+            if let Some(m) = m {
+                return self.invoke_method(recv, name, m, None, args, block);
+            }
+        }
         if let Value::Class(c) = &recv {
             let found = self
                 .rt
@@ -1564,6 +1717,29 @@ impl Interp {
         match found {
             Some((m, owner)) => self.invoke_method(recv, name, m, Some(owner), args, block),
             None => {
+                // Dispatch `#method_missing` (the default raises NoMethodError).
+                if name != "method_missing" {
+                    let found = self.find_method_missing(&recv);
+                    if let Some((m, owner)) = found {
+                        if self.dispatch_depth >= 500 {
+                            return Err(self.raise_exc("SystemStackError", "stack level too deep"));
+                        }
+                        let mut call_args = Vec::with_capacity(args.len() + 1);
+                        call_args.push(Value::symbol(name));
+                        call_args.extend(args);
+                        self.dispatch_depth += 1;
+                        let r = self.invoke_method(
+                            recv,
+                            "method_missing",
+                            m,
+                            owner,
+                            call_args,
+                            block,
+                        );
+                        self.dispatch_depth -= 1;
+                        return r;
+                    }
+                }
                 let cls_name = class.borrow().name.clone();
                 Err(self.raise_exc(
                     "NoMethodError",
@@ -1582,7 +1758,8 @@ impl Interp {
         args: Vec<Value>,
         block: Option<Rc<ProcObj>>,
     ) -> RtResult {
-        match method {
+        let had_block = block.is_some();
+        let result = match method {
             Method::Native(f) => f(self, recv, args, block),
             Method::Proc(p) => self.invoke_proc(&p, args, block),
             Method::AttrReader(iv) => {
@@ -1627,6 +1804,12 @@ impl Interp {
                     other => other,
                 }
             }
+        };
+        // `break` inside a block returns from the method the block was passed
+        // to, whichever it is.
+        match result {
+            Err(Flow::Break(v)) if had_block => Ok(v),
+            other => other,
         }
     }
 
@@ -2255,7 +2438,7 @@ impl Interp {
         // Ruby stores a frozen copy of a mutable string key, so later changes
         // to the caller's string cannot change the hash's key.
         let key = match key {
-            Value::Str(s) if !s.borrow().frozen => Value::Str(Rc::new(RefCell::new(StrObj {
+            Value::Str(s) if !s.borrow().frozen => Value::Str(Rc::new(RefCell::new(StrObj { ivars: std::collections::HashMap::new(),
                 s: s.borrow().s.clone(),
                 frozen: true,
                 class: None,
@@ -2435,11 +2618,12 @@ impl Interp {
                     let entries = h.borrow().entries.clone();
                     let mut parts = Vec::with_capacity(entries.len());
                     for (k, val) in &entries {
-                        parts.push(format!(
-                            "{} => {}",
-                            self.inspect_value_seen(k, seen)?,
-                            self.inspect_value_seen(val, seen)?
-                        ));
+                        let key = match k {
+                            Value::Symbol(s) if is_plain_symbol(s) => format!("{s}: "),
+                            _ => format!("{} => ", self.inspect_value_seen(k, seen)?),
+                        };
+                        let value = self.inspect_value_seen(val, seen)?;
+                        parts.push(format!("{key}{value}"));
                     }
                     seen.pop();
                     format!("{{{}}}", parts.join(", "))
@@ -2473,7 +2657,7 @@ impl Interp {
             Value::Ex(e) => {
                 let e = e.borrow();
                 if e.message.is_empty() {
-                    format!("#<{}>", e.class.borrow().name)
+                    e.class.borrow().name.clone()
                 } else {
                     format!("#<{}: {}>", e.class.borrow().name, e.message)
                 }
@@ -2517,8 +2701,107 @@ impl Interp {
             .cloned()
             .unwrap_or_else(|| self.rt.borrow().class("RuntimeError"));
         let ex = ExObj::new(class, msg);
+        // A C-level raise happens while whatever `$!` names is being handled,
+        // so the new exception takes it as its cause. SystemStackError is
+        // preallocated and shared, so it carries no cause.
+        if class_name != "SystemStackError" {
+            if let Some(bang) = self.get_bang() {
+                ex.borrow_mut().cause = Some(bang);
+            }
+        }
         self.rt.borrow_mut().current_exception = Some(ex.clone());
         Flow::Error(Value::Ex(ex))
+    }
+
+    /// The exception named by `$!` while a rescue/ensure clause runs.
+    pub fn get_bang(&self) -> Option<crate::value::ExVal> {
+        match self.rt.borrow().globals.get("$!") {
+            Some(Value::Ex(e)) => Some(e.clone()),
+            _ => None,
+        }
+    }
+
+    pub fn set_bang(&mut self, e: Option<crate::value::ExVal>) {
+        let v = match e {
+            Some(e) => Value::Ex(e),
+            None => Value::Nil,
+        };
+        self.rt.borrow_mut().globals.insert("$!".to_string(), v);
+    }
+
+    /// Set the `cause` of `ex` following `raise`'s rules. An explicit `nil`
+    /// suppresss taking `$!` but leaves any cause already there; an explicit
+    /// exception replaces it (unless it is `ex` itself or would form a cycle).
+    pub fn apply_cause(
+        &mut self,
+        ex: &crate::value::ExVal,
+        explicit: Option<&Value>,
+    ) -> Result<(), Flow> {
+        if ex.borrow().frozen {
+            return Ok(());
+        }
+        match explicit {
+            Some(Value::Nil) => {}
+            Some(v) => {
+                let c = match v {
+                    Value::Ex(e) => e.clone(),
+                    _ => return Err(self.type_error("exception object expected")),
+                };
+                if !Rc::ptr_eq(&c, ex) {
+                    let mut cur = Some(c.clone());
+                    let mut steps = 0;
+                    while let Some(e) = cur {
+                        if Rc::ptr_eq(&e, ex) {
+                            return Err(self.raise_exc("ArgumentError", "circular causes"));
+                        }
+                        cur = e.borrow().cause.clone();
+                        steps += 1;
+                        if steps > 10_000 {
+                            break;
+                        }
+                    }
+                    ex.borrow_mut().cause = Some(c);
+                }
+            }
+            None => {
+                let needs = ex.borrow().cause.is_none();
+                if needs {
+                    if let Some(bang) = self.get_bang() {
+                        // Taking a cause that already leads back here would make
+                        // a cycle; leave the cause unset instead.
+                        let mut cur = Some(bang.clone());
+                        let mut steps = 0;
+                        let mut cycle = false;
+                        while let Some(e) = cur {
+                            if Rc::ptr_eq(&e, ex) {
+                                cycle = true;
+                                break;
+                            }
+                            cur = e.borrow().cause.clone();
+                            steps += 1;
+                            if steps > 10_000 {
+                                break;
+                            }
+                        }
+                        if !cycle && !Rc::ptr_eq(&bang, ex) {
+                            ex.borrow_mut().cause = Some(bang);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Raise a `NameError` that also names the offending symbol (`e.name`).
+    pub fn raise_named_error(&mut self, class_name: &str, msg: impl Into<String>, name: &str) -> Flow {
+        let f = self.raise_exc(class_name, msg);
+        if let Flow::Error(Value::Ex(e)) = &f {
+            e.borrow_mut()
+                .ivars
+                .insert("@name".to_string(), Value::symbol(name));
+        }
+        f
     }
 
     pub fn raise_value(&mut self, v: Value) -> Flow {

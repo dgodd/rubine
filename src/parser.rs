@@ -268,6 +268,26 @@ impl Parser {
         Ok(node)
     }
 
+    /// Apply a trailing `rescue` modifier to an expression (used for an
+    /// assignment's right-hand side, where `rescue` binds tighter than `=`).
+    fn maybe_rescue_modifier(&mut self, node: Node) -> Result<Node, String> {
+        if self.eat_kw("rescue") {
+            let fallback = self.parse_expr(0)?;
+            Ok(Node::Begin {
+                body: vec![node],
+                rescues: vec![Rescue {
+                    classes: Vec::new(),
+                    var: None,
+                    body: vec![fallback],
+                }],
+                else_body: Vec::new(),
+                ensure: Vec::new(),
+            })
+        } else {
+            Ok(node)
+        }
+    }
+
     fn parse_core_statement(&mut self) -> Result<Node, String> {
         if self.is_kw("def") {
             return self.parse_def();
@@ -612,6 +632,14 @@ impl Parser {
         self.expect_kw("begin")?;
         self.skip_newlines();
         let body = self.parse_body(&["rescue", "else", "ensure", "end"], false)?;
+        let node = self.parse_rescue_clauses(body)?;
+        self.expect_kw("end")?;
+        Ok(node)
+    }
+
+    /// Parse the `rescue`/`else`/`ensure` tail shared by `begin` and `def`
+    /// bodies. The caller has already parsed the body and will consume `end`.
+    fn parse_rescue_clauses(&mut self, body: Vec<Node>) -> Result<Node, String> {
         let mut rescues = Vec::new();
         while self.eat_kw("rescue") {
             let mut classes = Vec::new();
@@ -652,7 +680,6 @@ impl Parser {
             self.skip_newlines();
             ensure = self.parse_body(&["end"], false)?;
         }
-        self.expect_kw("end")?;
         Ok(Node::Begin {
             body,
             rescues,
@@ -707,13 +734,14 @@ impl Parser {
             });
         }
         self.skip_separators();
-        let body = self.parse_body(&["end"], false)?;
+        let body = self.parse_body(&["rescue", "else", "ensure", "end"], false)?;
+        let body = self.parse_rescue_clauses(body)?;
         self.expect_kw("end")?;
         self.pop_scope();
         Ok(Node::Def {
             name,
             params,
-            body: Rc::new(body),
+            body: Rc::new(vec![body]),
             singleton,
             receiver,
         })
@@ -979,6 +1007,7 @@ impl Parser {
                         let prev = self.no_assign;
                         self.no_assign = false;
                         let rhs = self.parse_expr(10)?;
+                        let rhs = self.maybe_rescue_modifier(rhs)?;
                         self.no_assign = prev;
                         if op == "=" {
                             lhs = Node::Asgn(Box::new(lhs), Box::new(rhs));
