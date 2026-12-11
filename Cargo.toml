@@ -2,8 +2,12 @@
 name = "rubine"
 version = "0.1.0"
 edition = "2021"
-description = "A small Ruby interpreter written in Rust, designed for embedding user-defined functions"
+description = "An embeddable Ruby interpreter for Rust, targeting the mruby core specs"
 license = "MIT"
+repository = "https://github.com/dgodd/rubine"
+readme = "README.md"
+keywords = ["ruby", "interpreter", "scripting", "embedding", "mruby"]
+categories = ["development-tools", "compilers"]
 
 [lib]
 name = "rubine"
