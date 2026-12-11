@@ -1,0 +1,18 @@
+[package]
+name = "rubine"
+version = "0.1.0"
+edition = "2021"
+description = "A small Ruby interpreter written in Rust, designed for embedding user-defined functions"
+license = "MIT"
+
+[lib]
+name = "rubine"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rubine"
+path = "src/main.rs"
+
+[profile.release]
+lto = true
+codegen-units = 1

@@ -1,0 +1,193 @@
+# rubine
+
+A small Ruby interpreter written in Rust, built for **embedding**: run user-supplied Ruby
+functions that take a Hash and return a new Hash, without linking MRI or shipping a VM.
+
+The compatibility target is **mruby's core specs**, not full CRuby. The interpreter is a
+tree-walking evaluator over a hand-written lexer and parser, with no external dependencies.
+
+```rust
+use std::collections::HashMap;
+use rubine::Engine;
+
+let engine = Engine::new();
+let mut input = HashMap::new();
+input.insert("name".to_string(), "Ada".into());
+
+let out = engine
+    .run_function_hash(
+        r#"
+        def transform(input)
+          {
+            greeting: "Hello, #{input[:name]}!",
+            upper: input[:name].upcase,
+          }
+        end
+        "#,
+        "transform",
+        input,
+    )
+    .unwrap();
+
+assert_eq!(out["greeting"].as_str().unwrap(), "Hello, Ada!");
+```
+
+## API
+
+```rust
+let engine = Engine::new();
+
+// Evaluate source in a persistent top-level context.
+engine.eval("def add(a, b); a + b; end")?;
+
+// Call a top-level function.
+let v = engine.call("add", vec![1i64.into(), 2i64.into()])?;
+
+// Call with a Rust HashMap; keys become Ruby symbols.
+let v = engine.call_with_hash("add", map)?;
+
+// The main embedding entry point: the Ruby function must return a Hash.
+let out: HashMap<String, Value> = engine.run_function_hash(source, "transform", input)?;
+
+// Output produced by puts/print/p is captured, not written to stdout.
+let text = engine.take_output();
+```
+
+Rust ↔ Ruby conversions are implemented for `()`, `bool`, `i64`, `i32`, `usize`, `f64`,
+`&str`, `String`, `Option<T>`, `Vec<T>` and `HashMap<String, T>`. `Value` also exposes
+`as_str`, `as_i64`, `as_f64`, `truthy`, `to_rust_hash`, `to_rust_string`, `to_i64`,
+`to_f64` and `is_truthy`.
+
+`Engine` is cheap to clone and shares runtime state through `Rc<RefCell<...>>`. It is
+single-threaded and not `Send`.
+
+### Errors
+
+Ruby exceptions come back as `RubyError { class, message, parse }`; parse errors set
+`parse = true`. A non-Hash result from `run_function_hash` is reported as an error whose
+`class` is the returned value's Ruby type.
+
+### Stack usage
+
+The evaluator is recursive. The `rubine` binary runs on a 256 MB stack; embedders
+that execute untrusted or deeply recursive programs should create the `Engine` and call it
+on a thread with a large stack:
+
+```rust
+std::thread::Builder::new()
+    .stack_size(64 * 1024 * 1024)
+    .spawn(move || {
+        let engine = Engine::new();
+        // ...
+    })
+    .unwrap()
+    .join()
+    .unwrap();
+```
+
+## CLI
+
+```sh
+cargo build --release
+./target/release/rubine program.rb          # run a file
+./target/release/rubine -e 'puts 1 + 1'     # run an expression
+./target/release/rubine --parse file.rb     # parse only
+./target/release/rubine --spec specs/mruby/integer.rb
+```
+
+## Supported Ruby
+
+- Classes, modules, inheritance, `include`, `prepend`, `extend`, `class << obj`,
+  singleton methods, `attr_reader`/`attr_writer`/`attr_accessor`/`attr`, `private`/
+  `protected`/`public` (including `private def ...`), `alias`, `alias_method`, `undef`,
+  `undef_method`, `remove_method`, `define_method`, `module_eval`/`class_eval`/
+  `instance_eval`, method hooks (`method_added`, `singleton_method_added`,
+  `included`, `extended`, `prepended`), `const_missing`, `const_get`/`const_set`/
+  `remove_const`.
+- Methods with positional, optional, rest, post, keyword (`**`), block (`&`) and
+  numbered (`_1`, `_2`) parameters; `super` (including inside blocks and singleton
+  methods); endless method definitions (`def f(x) = x + 1`).
+- Blocks, procs and lambdas, `yield`, `block_given?`, `return`/`break`/`next`/`redo`,
+  `retry`.
+- Exceptions: `raise`, `rescue` with classes and `=> e`, `else`, `ensure`, `retry`,
+  `begin`/`end`.
+- Control flow: `if`/`unless`/`elsif`, `while`/`until`, `for`, `case`/`when` (`===`
+  matching), `and`/`or`/`not`, `&&`/`||`, safe navigation (`&.`).
+- Literals: integers, floats, strings with interpolation, single/double quoted strings,
+  heredocs (including lowercase tags and heredocs in interpolation), symbols,
+  `%w/%i/%q/%Q/%s`, arrays, hashes (including `{x:, y:}` value omission), ranges
+  (including endless/beginless), regexp literals are **not** supported.
+- Multiple assignment with splats, `Hash`/`Array` splats, `defined?`.
+- Core objects: `Integer`, `Float`, `Numeric`, `String`, `Symbol`, `Array`, `Hash`,
+  `Range`, `Proc`, `Comparable`, `Enumerable`. Numeric operators are native but honour
+  Ruby redefinitions; hashes use `eql?`/`hash` semantics with insertion order,
+  `compare_by_identity`, `default`/`default_proc`, and reentrancy guards around user
+  callbacks. Strings are byte strings: `length`/`[]`/`chop`/`byteslice` and friends count
+  UTF-8 characters exactly as mruby does, including invalid sequences per byte.
+- `sprintf`/`format`, `puts`/`print`/`p`, `inspect`, `each`/`map`/`select`/`inject`/
+  `sort_by` and the rest of the common `Enumerable` surface.
+
+## mruby spec status
+
+The repository contains the upstream mruby core specs in `specs/mruby/`. Current state
+(`cargo test` asserts the fully-passing files stay green):
+
+| spec | result |
+|---|---|
+| `integer.rb` | 46 passed, 0 failed, 1 skipped |
+| `enumerable.rb` | 23 passed, 0 failed |
+| `methods.rb` | 12 passed, 0 failed |
+| `proc.rb` | 16 passed, 0 failed |
+| `range.rb` | 26 passed, 0 failed |
+| `symbol.rb` | 10 passed, 0 failed |
+| `float.rb` | 31 passed, 1 failed (NaN object identity) |
+| `class.rb` | 35 passed, 14 failed |
+| `array.rb` | 46 passed, 24 failed, 1 skipped |
+| `hash.rb` | 55 passed, 3 failed |
+| `module.rb` | 45 passed, 41 failed |
+| `string.rb` | 107 passed, 0 failed |
+| `exception.rb` | 26 passed, 22 failed, 2 skipped |
+| `kernel.rb` | 17 passed, 24 failed |
+| `literals.rb` | 5 passed, 5 failed, 2 skipped |
+
+Run any file with `./target/debug/rubine --spec specs/mruby/<name>.rb`.
+
+The remaining failures are concentrated in mruby-specific corners: exact float boxing
+identity, `GC.stat` debt simulation, a few mruby-internal hash reentry/`__except`
+regression specs, instance variables on non-object values, `method_missing`/
+`respond_to_missing?`, and some `Module#prepend`/constant-path edge cases. `string.rb`
+fully passes without a regexp engine; string methods that take a String pattern work,
+while regexp arguments are rejected.
+
+## Limitations
+
+- **No regular expressions.** `Regexp`, `=~`, `match`, `gsub` with patterns, etc. are not
+  implemented. String methods that take a regexp in MRI are unsupported.
+- **No garbage collector.** Values are `Rc`-managed; reference cycles leak. Recursive
+  arrays/hashes are detected in equality, `inspect`, `join` and `flatten`.
+- **No threads, fibers, or continuations.**
+- **No encoding layer.** Strings are byte strings (a lossy UTF-8 rendering plus raw
+  bytes when needed); `Encoding` is not modelled.
+- **No file/network IO.** Only `puts`/`print`/`p` output is captured by the engine.
+- **No `Regexp`, `Time`, `File`, `IO`, `Math` modules** (Math is not yet implemented).
+- Floats are stored by value, so two separately produced `NaN`s compare identical under
+  `equal?`; this is the one known `float.rb` failure.
+- The parser covers the common Ruby syntax used by the mruby specs but is not a complete
+  MRI parser; complete upstream CRuby syntax is out of scope.
+
+## Design
+
+- `src/lexer.rs` — whitespace-sensitive lexer (heredocs, interpolation, percent literals).
+- `src/parser.rs` — Pratt expression parser plus statement/class/module/rescue parsing.
+- `src/ast.rs` — AST nodes.
+- `src/interp.rs` — tree-walking evaluator, method dispatch, `super`, blocks, exceptions.
+- `src/value.rs` — values, object/class/proc/environment model.
+- `src/runtime.rs` — class registry, ancestors, method lookup.
+- `src/builtins/` — core classes and the mruby-compatible assertion harness.
+- `tests/embedding.rs` — embedding API and regression tests.
+
+## Tests
+
+```sh
+cargo test
+```

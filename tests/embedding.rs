@@ -1,0 +1,139 @@
+//! Integration tests for embedding the interpreter.
+//!
+//! The main API is `Engine::run_function_hash`: run user-supplied Ruby that
+//! defines a function taking a Hash and returning a Hash.
+
+use std::collections::HashMap;
+
+use rubine::{Engine, Value};
+
+fn read_spec(name: &str) -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("specs/mruby")
+        .join(format!("{name}.rb"));
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("reading {path:?}: {e}"))
+}
+
+#[test]
+fn hash_transform_round_trip() {
+    let engine = Engine::new();
+    let mut input = HashMap::new();
+    input.insert("name".to_string(), "Ada".into());
+    input.insert("items".to_string(), Value::from(vec![1i64, 2, 3]));
+
+    let out = engine
+        .run_function_hash(
+            r#"
+            def transform(input)
+              {
+                greeting: "Hello, #{input[:name]}!",
+                upper: input[:name].upcase,
+                total: input[:items].sum,
+                doubled: input[:items].map { |x| x * 2 },
+              }
+            end
+            "#,
+            "transform",
+            input,
+        )
+        .expect("transform should succeed");
+
+    assert_eq!(out["greeting"].as_str().unwrap(), "Hello, Ada!");
+    assert_eq!(out["upper"].as_str().unwrap(), "ADA");
+    assert_eq!(out["total"].as_i64(), Some(6));
+    let doubled: Vec<i64> = match &out["doubled"] {
+        Value::Array(a) => a
+            .borrow()
+            .elems
+            .iter()
+            .map(|v| v.as_i64().unwrap())
+            .collect(),
+        other => panic!("expected Array, got {other:?}"),
+    };
+    assert_eq!(doubled, vec![2, 4, 6]);
+}
+
+#[test]
+fn input_hash_uses_symbol_keys() {
+    let engine = Engine::new();
+    let mut input = HashMap::new();
+    input.insert("x".to_string(), 20i64.into());
+    let out = engine
+        .run_function_hash(
+            "def bump(h); {value: h[:x] + 1}; end",
+            "bump",
+            input,
+        )
+        .unwrap();
+    assert_eq!(out["value"].as_i64(), Some(21));
+}
+
+#[test]
+fn non_hash_result_is_an_error() {
+    let engine = Engine::new();
+    let err = engine
+        .run_function_hash("def bad(_h); 42; end", "bad", HashMap::new())
+        .unwrap_err();
+    assert_eq!(err.class, "Integer");
+    assert!(err.message.contains("must return a Hash"));
+}
+
+#[test]
+fn definitions_persist_between_calls() {
+    let engine = Engine::new();
+    engine.eval("def add(a, b); a + b; end").unwrap();
+    let v = engine.call("add", vec![Value::Int(2), Value::Int(3)]).unwrap();
+    assert_eq!(v.as_i64(), Some(5));
+}
+
+#[test]
+fn output_is_captured() {
+    let engine = Engine::new();
+    engine.eval(r#"puts "hello"; print "world""#).unwrap();
+    assert_eq!(engine.take_output(), "hello\nworld");
+    assert_eq!(engine.output(), "");
+}
+
+#[test]
+fn ruby_exceptions_become_ruby_errors() {
+    let engine = Engine::new();
+    let err = engine.eval("raise ArgumentError, 'nope'").unwrap_err();
+    assert_eq!(err.class, "ArgumentError");
+    assert_eq!(err.message, "nope");
+}
+
+#[test]
+fn core_specs_pass() {
+    // These mruby-core spec files are fully supported. They act as a
+    // regression suite for the interpreter's language semantics.
+    for name in [
+        "integer",
+        "enumerable",
+        "methods",
+        "proc",
+        "range",
+        "string",
+        "symbol",
+    ] {
+        let engine = Engine::new();
+        let report = engine.run_spec(&read_spec(name)).unwrap();
+        assert!(
+            report.success(),
+            "spec {name} failed: {}",
+            report.summary()
+        );
+    }
+}
+
+#[test]
+fn float_spec_has_at_most_one_known_failure() {
+    // `Float::NAN.equal?(Float::NAN)` cannot distinguish two separately
+    // produced NaNs because floats are stored by value, not by identity.
+    let engine = Engine::new();
+    let report = engine.run_spec(&read_spec("float")).unwrap();
+    assert!(
+        report.failed <= 1,
+        "unexpected float failures: {}",
+        report.summary()
+    );
+}
