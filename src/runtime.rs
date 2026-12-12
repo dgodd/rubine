@@ -198,7 +198,9 @@ impl Runtime {
     }
 
     pub fn add_module(&mut self, name: &str) -> Class {
-        let c = new_class(name, Some(self.object_class.clone()), true);
+        // A module has no superclass; its methods reach Object through the
+        // include chain instead.
+        let c = new_class(name, None, true);
         self.classes.insert(name.to_string(), c.clone());
         c
     }

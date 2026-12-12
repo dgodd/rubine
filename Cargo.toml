@@ -13,9 +13,13 @@ categories = ["development-tools", "compilers"]
 default = []
 # Regexp, regexp literals, and the String methods that take a pattern.
 regexp = ["dep:regex"]
+# serde Serialize/Deserialize support for Value (via serde_json).
+serde = ["dep:serde", "dep:serde_json"]
 
 [dependencies]
 regex = { version = "1", optional = true }
+serde = { version = "1", optional = true }
+serde_json = { version = "1", optional = true }
 
 [lib]
 name = "rubine"

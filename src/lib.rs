@@ -58,6 +58,8 @@ pub mod interp;
 pub mod lexer;
 pub mod parser;
 pub mod runtime;
+#[cfg(feature = "serde")]
+pub mod serde_support;
 pub mod value;
 
 #[derive(Debug, Clone)]

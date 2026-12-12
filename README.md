@@ -88,6 +88,23 @@ and the regexp forms of `=~`, `match`, `match?`, `scan`, `gsub`, `sub`, and `spl
 work. Patterns are compiled with the [`regex`](https://crates.io/crates/regex) crate;
 Ruby's `i`/`x`/`m` flags map to their `regex` equivalents.
 
+### Optional: serde
+
+The `serde` feature makes `Value` implement `Serialize` (as JSON) and adds
+`Value::from_json` / `Value::to_json`:
+
+```sh
+cargo build --features serde
+```
+
+```rust
+let v = engine.eval("{a: 1, b: [true, nil]}")?;
+let json = serde_json::to_string(&v)?; // {"a":1,"b":[true,null]}
+let back = rubine::Value::from_json(&serde_json::json!({"n": 2}));
+```
+
+JSON object keys become Ruby symbols, matching the hash input convention.
+
 ### Errors
 
 Ruby exceptions come back as `RubyError { class, message, parse, backtrace }`; parse

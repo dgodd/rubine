@@ -147,6 +147,45 @@ fn regexp_feature_works() {
     assert_eq!(err.class, "RegexpError");
 }
 
+#[cfg(feature = "serde")]
+#[test]
+fn serde_feature_works() {
+    let engine = Engine::new();
+    let v = engine.eval(r#"{a: 1, b: [true, nil], c: "x"}"#).unwrap();
+    assert_eq!(
+        serde_json::to_value(&v).unwrap(),
+        serde_json::json!({"a": 1, "b": [true, null], "c": "x"})
+    );
+    let back = Value::from_json(&serde_json::json!({"n": 2}));
+    assert_eq!(back.to_json(), serde_json::json!({"n": 2}));
+}
+
+#[test]
+fn struct_works() {
+    let engine = Engine::new();
+    assert_eq!(
+        engine
+            .eval("S = Struct.new(:x, :y); S.new(1, 2).to_a.sum")
+            .unwrap()
+            .as_i64(),
+        Some(3)
+    );
+    assert_eq!(
+        engine
+            .eval("K = Struct.new(:a, keyword_init: true); K.new(a: 5).a")
+            .unwrap()
+            .as_i64(),
+        Some(5)
+    );
+    assert_eq!(
+        engine
+            .eval("S = Struct.new(:x, :y); S.members.length")
+            .unwrap()
+            .as_i64(),
+        Some(2)
+    );
+}
+
 #[test]
 fn math_module_works() {
     let engine = Engine::new();

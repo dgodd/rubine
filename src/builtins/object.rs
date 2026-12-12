@@ -2616,7 +2616,12 @@ fn m_case_eq(
     }
 }
 
-fn c_new(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+pub(crate) fn c_new(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let class = match &recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("new called on non-class")),

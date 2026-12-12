@@ -30,7 +30,7 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Clippy
-        run: cargo clippy --all-targets --features regexp -- -D warnings
+        run: cargo clippy --all-targets --features "regexp serde" -- -D warnings
 
       - name: Build
         run: cargo build --all-targets
@@ -38,8 +38,8 @@ jobs:
       - name: Test
         run: cargo test --all-targets
 
-      - name: Build (regexp feature)
-        run: cargo build --all-targets --features regexp
+      - name: Build (regexp + serde)
+        run: cargo build --all-targets --features "regexp serde"
 
-      - name: Test (regexp feature)
-        run: cargo test --all-targets --features regexp
+      - name: Test (regexp + serde)
+        run: cargo test --all-targets --features "regexp serde"

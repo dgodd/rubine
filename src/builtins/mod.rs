@@ -9,12 +9,13 @@ mod exception;
 mod hash;
 mod math;
 mod numeric;
-mod object;
+pub(crate) mod object;
 mod proc;
 mod range;
 #[cfg(feature = "regexp")]
 pub(crate) mod regexp;
 pub(crate) mod string;
+mod structs;
 mod test;
 
 use std::cmp::Ordering;
@@ -28,6 +29,7 @@ pub fn install(rt: &mut Runtime) {
     object::install(rt);
     numeric::install(rt);
     string::install(rt);
+    structs::install(rt);
     array::install(rt);
     hash::install(rt);
     math::install(rt);
