@@ -31,3 +31,9 @@ jobs:
 
       - name: Test
         run: cargo test --all-targets
+
+      - name: Build (regexp feature)
+        run: cargo build --all-targets --features regexp
+
+      - name: Test (regexp feature)
+        run: cargo test --all-targets --features regexp

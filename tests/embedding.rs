@@ -128,6 +128,27 @@ fn wall_clock_timeout_stops_runaway_code() {
     assert_eq!(err.class, "TimeoutError");
 }
 
+#[cfg(feature = "regexp")]
+#[test]
+fn regexp_feature_works() {
+    let engine = Engine::new();
+    assert_eq!(
+        engine.eval(r#""a1b2".gsub(/\d/, "-")"#).unwrap().as_str(),
+        Some("a-b-".to_string())
+    );
+    assert_eq!(engine.eval(r#""abc" =~ /b/"#).unwrap().as_i64(), Some(1));
+    assert!(engine.eval(r#""HELLO".match?(/hello/i)"#).unwrap().truthy());
+    assert_eq!(
+        engine
+            .eval(r#"/(?<w>\w+)/.match("hi")[:w]"#)
+            .unwrap()
+            .as_str(),
+        Some("hi".to_string())
+    );
+    let err = engine.eval(r#"Regexp.new("(")"#).unwrap_err();
+    assert_eq!(err.class, "RegexpError");
+}
+
 #[test]
 fn math_module_works() {
     let engine = Engine::new();

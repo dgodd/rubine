@@ -235,6 +235,7 @@ impl Lexer {
                     }
                 }
                 '<' if self.is_heredoc_start() => self.lex_heredoc()?,
+                '/' if self.is_regexp_start() => self.lex_regexp()?,
                 '%' if self.is_percent_literal() => {
                     // `def %(other)` defines the modulo operator; don't read it
                     // as a percent string literal.
@@ -358,6 +359,125 @@ impl Lexer {
                 "return" | "then" | "do" | "else" | "elsif" | "when" | "in" | "and" | "or" | "not" | "unless" | "if"
             ),
             _ => false,
+        }
+    }
+
+    fn is_regexp_start(&self) -> bool {
+        if !self.starts_with("/") || self.peek_at(1) == Some('=') {
+            return false;
+        }
+        self.regexp_value_position()
+    }
+
+    /// A `/` starts a regexp literal only where a value is expected; elsewhere
+    /// it is division. The heuristic mirrors `heredoc_value_position`.
+    fn regexp_value_position(&self) -> bool {
+        match self.tokens.last().map(|t| &t.tok) {
+            None => true,
+            Some(Tok::Newline) => true,
+            Some(Tok::Op(op)) => matches!(
+                op.as_str(),
+                "=" | "(" | "[" | "{" | "," | ";" | "=>" | "||" | "&&" | "!" | "?" | ":"
+                    | "=~" | "!~" | "+=" | "-=" | "*=" | "/=" | "%=" | "||=" | "&&=" | "**="
+                    | "&=" | "|=" | "^=" | "==" | "!=" | "<" | ">" | "<=" | ">=" | "+"
+                    | "-" | "*" | "/" | "%" | "**" | "<<" | ">>" | "&" | "|" | "^"
+                    | ".." | "..."
+            ),
+            Some(Tok::Ident(kw)) => matches!(
+                kw.as_str(),
+                "return" | "then" | "do" | "else" | "elsif" | "when" | "in" | "and" | "or"
+                    | "not" | "unless" | "if" | "while" | "until" | "case" | "rescue" | "yield"
+            ),
+            _ => false,
+        }
+    }
+
+    fn lex_regexp(&mut self) -> Result<(), String> {
+        self.bump(); // opening '/'
+        let mut parts: Vec<RawStrPart> = Vec::new();
+        let mut cur = String::new();
+        let mut in_class = false;
+        loop {
+            let c = self
+                .peek()
+                .ok_or_else(|| format!("unterminated regexp on line {}", self.line))?;
+            match c {
+                '\\' => {
+                    cur.push(c);
+                    self.bump();
+                    if let Some(n) = self.peek() {
+                        cur.push(n);
+                        self.bump();
+                    }
+                }
+                '[' => {
+                    in_class = true;
+                    cur.push(c);
+                    self.bump();
+                }
+                ']' => {
+                    in_class = false;
+                    cur.push(c);
+                    self.bump();
+                }
+                '/' if !in_class => {
+                    self.bump();
+                    break;
+                }
+                '#' if self.peek_at(1) == Some('{') => {
+                    self.bump();
+                    self.bump();
+                    if !cur.is_empty() {
+                        parts.push(RawStrPart::Lit(std::mem::take(&mut cur)));
+                    }
+                    let code = self.read_interpolation()?;
+                    parts.push(RawStrPart::Interp(code));
+                }
+                _ => {
+                    cur.push(c);
+                    self.bump();
+                }
+            }
+        }
+        if !cur.is_empty() || parts.is_empty() {
+            parts.push(RawStrPart::Lit(cur));
+        }
+        let mut options = 0i64;
+        while let Some(c) = self.peek() {
+            let bit = match c {
+                'i' => 1,
+                'x' => 2,
+                'm' => 4,
+                'o' | 'n' | 'e' | 's' | 'u' => 0,
+                _ => break,
+            };
+            options |= bit;
+            self.bump();
+        }
+        self.emit_regexp_tokens(parts, options);
+        Ok(())
+    }
+
+    /// Desugar `/re/flags` into `Regexp.new("re", flags)`, reusing the string
+    /// literal and call machinery (and its interpolation support).
+    fn emit_regexp_tokens(&mut self, parts: Vec<RawStrPart>, options: i64) {
+        let line = self.line;
+        self.emit(Tok::Const("Regexp".into()));
+        for tok in [
+            Tok::Op(".".into()),
+            Tok::Ident("new".into()),
+            Tok::Op("(".into()),
+            Tok::Str(parts),
+            Tok::Op(",".into()),
+            Tok::Int(options),
+            Tok::Op(")".into()),
+        ] {
+            self.tokens.push(Token {
+                tok,
+                ws_before: false,
+                nl_before: false,
+                line,
+            });
         }
     }
 

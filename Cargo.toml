@@ -9,6 +9,14 @@ readme = "README.md"
 keywords = ["ruby", "interpreter", "scripting", "embedding", "mruby"]
 categories = ["development-tools", "compilers"]
 
+[features]
+default = []
+# Regexp, regexp literals, and the String methods that take a pattern.
+regexp = ["dep:regex"]
+
+[dependencies]
+regex = { version = "1", optional = true }
+
 [lib]
 name = "rubine"
 path = "src/lib.rs"

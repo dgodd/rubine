@@ -74,6 +74,20 @@ single-threaded and not `Send`.
 - `cargo run --release --example bench_calls` — measure the Rust ↔ Ruby call boundary
   (one-shot vs. prepared calls, and bare interpreter dispatch).
 
+### Optional: regular expressions
+
+Regular expressions are behind the `regexp` feature so the default build stays
+dependency-free:
+
+```sh
+cargo build --features regexp
+```
+
+With it enabled, `/pattern/imx` literals, `Regexp.new`, `MatchData`, `$~`/`$1`/`$&`,
+and the regexp forms of `=~`, `match`, `match?`, `scan`, `gsub`, `sub`, and `split`
+work. Patterns are compiled with the [`regex`](https://crates.io/crates/regex) crate;
+Ruby's `i`/`x`/`m` flags map to their `regex` equivalents.
+
 ### Errors
 
 Ruby exceptions come back as `RubyError { class, message, parse, backtrace }`; parse
@@ -209,15 +223,17 @@ visibility enforcement.
 
 ## Limitations
 
-- **No regular expressions.** `Regexp`, `=~`, `match`, `gsub` with patterns, etc. are not
-  implemented. String methods that take a regexp in MRI are unsupported.
+- **Regular expressions need the `regexp` feature.** Build with `--features regexp`
+  to enable `Regexp`, `/re/` literals (including interpolation and `i`/`x`/`m` flags),
+  `MatchData`, `$~`/`$1`/`$&`, and regexp forms of `=~`, `match`, `match?`, `scan`,
+  `gsub`, `sub`, and `split`. Without the feature the `regex` crate is not built.
 - **No garbage collector.** Values are `Rc`-managed; reference cycles leak. Recursive
   arrays/hashes are detected in equality, `inspect`, `join` and `flatten`.
 - **No threads, fibers, or continuations.**
 - **No encoding layer.** Strings are byte strings (a lossy UTF-8 rendering plus raw
   bytes when needed); `Encoding` is not modelled.
 - **No file/network IO.** Only `puts`/`print`/`p` output is captured by the engine.
-- **No `Regexp`, `Time`, `File`, or `IO`.** `Math` is implemented (`Math.sqrt`,
+- **No `Time`, `File`, or `IO`.** `Math` is implemented (`Math.sqrt`,
   `Math.log`, trig, `hypot`, `PI`/`E`, and the rest of the usual functions).
 - Floats are stored by value, so two separately produced `NaN`s compare identical under
   `equal?`; this is the one known `float.rb` failure.

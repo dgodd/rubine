@@ -19,6 +19,9 @@ pub struct Runtime {
     pub current_exception: Option<ExVal>,
     pub test_results: Vec<TestOutcome>,
     pub limits: Limits,
+    /// Compiled regexps, keyed by source and Ruby option bits.
+    #[cfg(feature = "regexp")]
+    pub regex_cache: HashMap<(String, i64), Rc<regex::Regex>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +54,8 @@ impl Runtime {
             current_exception: None,
             test_results: Vec::new(),
             limits: Limits::default(),
+            #[cfg(feature = "regexp")]
+            regex_cache: HashMap::new(),
         };
         for c in [&object_class, &module_class, &class_class] {
             rt.classes.insert(c.borrow().name.clone(), c.clone());

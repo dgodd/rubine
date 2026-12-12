@@ -997,7 +997,7 @@ fn split_string(s: &str, sep: Option<&str>, limit: i64) -> Vec<String> {
     }
     out
 }
-fn s_split(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+pub(crate) fn s_split(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     let sep = match args.first() {
         None | Some(Value::Nil) => None,
@@ -1394,16 +1394,16 @@ fn sub_impl(
     }
 }
 
-fn s_sub(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+pub(crate) fn s_sub(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
     sub_impl(interp, recv, args, b, false, false)
 }
-fn s_sub_bang(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+pub(crate) fn s_sub_bang(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
     sub_impl(interp, recv, args, b, false, true)
 }
-fn s_gsub(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+pub(crate) fn s_gsub(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
     sub_impl(interp, recv, args, b, true, false)
 }
-fn s_gsub_bang(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+pub(crate) fn s_gsub_bang(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
     sub_impl(interp, recv, args, b, true, true)
 }
 
@@ -1647,7 +1647,7 @@ fn s_casecmp_p(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
     let eq = s_casecmp(interp, recv, args, _b)?;
     Ok(Value::Bool(matches!(eq, Value::Int(0))))
 }
-fn s_match(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+pub(crate) fn s_match(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     Ok(Value::Nil)
 }
 fn s_ascii_only(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {

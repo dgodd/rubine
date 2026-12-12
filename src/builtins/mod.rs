@@ -12,7 +12,9 @@ mod numeric;
 mod object;
 mod proc;
 mod range;
-mod string;
+#[cfg(feature = "regexp")]
+pub(crate) mod regexp;
+pub(crate) mod string;
 mod test;
 
 use std::cmp::Ordering;
@@ -33,6 +35,8 @@ pub fn install(rt: &mut Runtime) {
     proc::install(rt);
     exception::install(rt);
     test::install(rt);
+    #[cfg(feature = "regexp")]
+    regexp::install(rt);
 }
 
 pub fn def(rt: &mut Runtime, class: &str, name: &str, f: NativeFn) {
