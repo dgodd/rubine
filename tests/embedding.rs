@@ -161,6 +161,52 @@ fn serde_feature_works() {
 }
 
 #[test]
+fn class_variables_are_shared() {
+    let engine = Engine::new();
+    assert_eq!(
+        engine
+            .eval(
+                r#"
+                class A; @@x = 1; def get; @@x; end; end
+                class B < A; def set(v); @@x = v; end; end
+                b = B.new
+                b.set(9)
+                A.new.get
+                "#
+            )
+            .unwrap()
+            .as_i64(),
+        Some(9)
+    );
+    // An included module's class variable overrides the class's own (#3235).
+    assert_eq!(
+        engine
+            .eval(
+                r#"
+                module M; @@v = 1; end
+                class C; @@v = 2; include M; def v; @@v; end; end
+                C.new.v
+                "#
+            )
+            .unwrap()
+            .as_i64(),
+        Some(1)
+    );
+    // Writing through a subclass touches the frozen owner and raises.
+    let err = engine
+        .eval(
+            r#"
+            class FA; @@a = 0; end
+            FA.freeze
+            class FB < FA; def set(v); @@a = v; end; end
+            FB.new.set(1)
+            "#,
+        )
+        .unwrap_err();
+    assert_eq!(err.class, "FrozenError");
+}
+
+#[test]
 fn positional_hash_is_not_keywords() {
     let engine = Engine::new();
     engine.eval("def kw(**opts); opts; end").unwrap();
@@ -381,7 +427,7 @@ fn spec_pass_counts_do_not_regress() {
     // build while a regression in a partially-supported spec does.
     let expectations: &[(&str, usize, usize)] = &[
         ("array", 68, 2),
-        ("class", 44, 5),
+        ("class", 46, 3),
         ("enumerable", 23, 0),
         ("exception", 48, 0),
         ("float", 31, 1),
@@ -389,7 +435,7 @@ fn spec_pass_counts_do_not_regress() {
         ("integer", 46, 0),
         ("literals", 9, 1),
         ("methods", 12, 0),
-        ("module", 76, 10),
+        ("module", 77, 9),
         ("proc", 16, 0),
         ("range", 26, 0),
         ("string", 107, 0),

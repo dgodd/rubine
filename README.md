@@ -223,13 +223,13 @@ The repository contains the upstream mruby core specs in `specs/mruby/`. Current
 | `range.rb` | 26 passed, 0 failed |
 | `symbol.rb` | 10 passed, 0 failed |
 | `float.rb` | 31 passed, 1 failed (NaN object identity) |
-| `class.rb` | 44 passed, 5 failed |
+| `class.rb` | 46 passed, 3 failed |
 | `array.rb` | 68 passed, 2 failed, 1 skipped |
 | `hash.rb` | 56 passed, 2 failed |
-| `module.rb` | 76 passed, 10 failed |
+| `module.rb` | 77 passed, 9 failed |
 | `string.rb` | 107 passed, 0 failed |
 | `exception.rb` | 48 passed, 0 failed, 2 skipped |
-| `kernel.rb` | 41 passed, 10 failed |
+| `kernel.rb` | 43 passed, 8 failed |
 | `literals.rb` | 9 passed, 1 failed, 2 skipped |
 
 Run any file with `./target/debug/rubine --spec specs/mruby/<name>.rb`.

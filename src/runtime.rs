@@ -288,7 +288,29 @@ impl Runtime {
         {
             return;
         }
+        // A module's class variables override the including class's (mruby
+        // #3235); copy them across so later lookups see the module's value.
+        let cvars: Vec<(String, Value)> = module
+            .borrow()
+            .ivars
+            .iter()
+            .filter(|(k, _)| k.starts_with("@@"))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        for (k, v) in cvars {
+            class.borrow_mut().ivars.insert(k, v);
+        }
         class.borrow_mut().includes.push(module.clone());
+    }
+
+    /// The class/module in `class`'s ancestry that owns class variable `name`.
+    pub fn cvar_owner(&self, class: &Class, name: &str) -> Option<Class> {
+        for c in self.ancestors(class) {
+            if c.borrow().ivars.contains_key(name) {
+                return Some(c);
+            }
+        }
+        None
     }
 
     /// Insert `module` ahead of `class`. Returns false when that would create a

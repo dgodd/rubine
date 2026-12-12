@@ -1459,7 +1459,10 @@ impl Interp {
             Node::Var(VarKind::Global, name) => {
                 self.rt.borrow().globals.contains_key(name.as_str())
             }
-            Node::Var(VarKind::Class, name) => self.const_class().borrow().ivars.contains_key(name),
+            Node::Var(VarKind::Class, name) => {
+                let c = self.const_class();
+                self.rt.borrow().cvar_owner(&c, name).is_some()
+            }
             Node::Const(scope, name) => {
                 let sv = scope.as_ref().and_then(|s| self.eval(s, env).ok());
                 let private = match &sv {
@@ -1516,13 +1519,14 @@ impl Interp {
                 .get(name)
                 .cloned()
                 .unwrap_or(Value::Nil)),
-            VarKind::Class => Ok(self
-                .const_class()
-                .borrow()
-                .ivars
-                .get(name)
-                .cloned()
-                .unwrap_or(Value::Nil)),
+            VarKind::Class => {
+                let start = self.const_class();
+                let owner = { self.rt.borrow().cvar_owner(&start, name) };
+                match owner {
+                    Some(o) => Ok(o.borrow().ivars.get(name).cloned().unwrap_or(Value::Nil)),
+                    None => Ok(Value::Nil),
+                }
+            }
         }
     }
 
@@ -1604,11 +1608,12 @@ impl Interp {
                 Ok(value)
             }
             Node::Var(VarKind::Class, name) => {
-                let c = self.const_class();
-                if c.borrow().frozen {
+                let start = self.const_class();
+                let owner = self.rt.borrow().cvar_owner(&start, name).unwrap_or(start);
+                if owner.borrow().frozen {
                     return Err(self.raise_exc("FrozenError", "can't modify frozen class/module"));
                 }
-                c.borrow_mut().ivars.insert(name.clone(), value.clone());
+                owner.borrow_mut().ivars.insert(name.clone(), value.clone());
                 Ok(value)
             }
             Node::Const(scope, name) => {
@@ -1705,13 +1710,14 @@ impl Interp {
                     Ok(value)
                 }
                 VarKind::Class => {
-                    let c = self.const_class();
-                    if c.borrow().frozen {
+                    let start = self.const_class();
+                    let owner = self.rt.borrow().cvar_owner(&start, name).unwrap_or(start);
+                    if owner.borrow().frozen {
                         return Err(
                             self.raise_exc("FrozenError", "can't modify frozen class/module")
                         );
                     }
-                    c.borrow_mut().ivars.insert(name.clone(), value.clone());
+                    owner.borrow_mut().ivars.insert(name.clone(), value.clone());
                     Ok(value)
                 }
             },
