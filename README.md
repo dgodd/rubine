@@ -217,7 +217,8 @@ visibility enforcement.
 - **No encoding layer.** Strings are byte strings (a lossy UTF-8 rendering plus raw
   bytes when needed); `Encoding` is not modelled.
 - **No file/network IO.** Only `puts`/`print`/`p` output is captured by the engine.
-- **No `Regexp`, `Time`, `File`, `IO`, `Math` modules** (Math is not yet implemented).
+- **No `Regexp`, `Time`, `File`, or `IO`.** `Math` is implemented (`Math.sqrt`,
+  `Math.log`, trig, `hypot`, `PI`/`E`, and the rest of the usual functions).
 - Floats are stored by value, so two separately produced `NaN`s compare identical under
   `equal?`; this is the one known `float.rb` failure.
 - The parser covers the common Ruby syntax used by the mruby specs but is not a complete

@@ -129,6 +129,17 @@ fn wall_clock_timeout_stops_runaway_code() {
 }
 
 #[test]
+fn math_module_works() {
+    let engine = Engine::new();
+    assert_eq!(engine.eval("Math.sqrt(16).to_i").unwrap().as_i64(), Some(4));
+    assert_eq!(engine.eval("Math.hypot(3, 4).to_i").unwrap().as_i64(), Some(5));
+    assert_eq!(engine.eval("Math.log(8, 2).to_i").unwrap().as_i64(), Some(3));
+    assert!(engine.eval("Math::PI > 3.14").unwrap().truthy());
+    let err = engine.eval("Math.sqrt(-1)").unwrap_err();
+    assert_eq!(err.class, "ArgumentError");
+}
+
+#[test]
 fn memory_limits_stop_large_allocations() {
     let engine = Engine::new_with_limits(Limits {
         max_string_bytes: Some(1_000),

@@ -7,6 +7,7 @@
 mod array;
 mod exception;
 mod hash;
+mod math;
 mod numeric;
 mod object;
 mod proc;
@@ -27,6 +28,7 @@ pub fn install(rt: &mut Runtime) {
     string::install(rt);
     array::install(rt);
     hash::install(rt);
+    math::install(rt);
     range::install(rt);
     proc::install(rt);
     exception::install(rt);
