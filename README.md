@@ -262,6 +262,11 @@ and lexical constant scope for `class_eval` blocks and classes created in blocks
   arithmetic, comparison, calendar accessors); there is no timezone database.
   `Math` is implemented (`Math.sqrt`, `Math.log`, trig, `hypot`, `PI`/`E`, and
   the rest of the usual functions), and `Struct.new` builds accessor classes.
+- **Singleton classes are partial.** `def obj.x` and `class << obj` bodies attach
+  methods to the object's singleton method table, but `class << obj` does not
+  yield a distinct Class object. As a result `(class << obj; self; end).new`,
+  `extend` inside a singleton-class body, and constant lookup through a
+  singleton class's ancestors are not modelled.
 - Floats are stored by value, so two separately produced `NaN`s compare identical under
   `equal?`; this is the one known `float.rb` failure.
 - The parser covers the common Ruby syntax used by the mruby specs but is not a complete
