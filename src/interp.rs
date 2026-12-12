@@ -31,6 +31,10 @@ pub struct Frame {
     pub args: Vec<Value>,
     pub is_method: bool,
     pub singleton_for: Option<Value>,
+    /// Lexical class for constants and class variables, when it differs from
+    /// the definition target (a `class_eval` block reads constants from where
+    /// it was written, not from the receiver).
+    pub const_scope: Option<Class>,
 }
 
 pub struct Interp {
@@ -159,6 +163,7 @@ impl Interp {
             args: Vec::new(),
             is_method: false,
             singleton_for: None,
+            const_scope: None,
         });
         let env = Env::root();
         let r = self.eval_nodes(nodes, &env);
@@ -183,6 +188,7 @@ impl Interp {
             args: Vec::new(),
             is_method: false,
             singleton_for: None,
+            const_scope: None,
         });
         let r = self.send(main, name, args, None);
         self.frames.pop();
@@ -206,6 +212,15 @@ impl Interp {
 
     pub fn defining_class(&self) -> Class {
         self.frame().defining_class.clone()
+    }
+
+    /// The class whose lexical scope answers constants and class variables for
+    /// the current frame.
+    pub fn const_class(&self) -> Class {
+        let f = self.frame();
+        f.const_scope
+            .clone()
+            .unwrap_or_else(|| f.defining_class.clone())
     }
 
     pub fn current_block(&self) -> Option<Rc<ProcObj>> {
@@ -459,7 +474,7 @@ impl Interp {
                     None => {
                         let owner = match &scope_val {
                             Some(Value::Class(c)) => c.clone(),
-                            _ => self.defining_class(),
+                            _ => self.const_class(),
                         };
                         let owner_val = Value::Class(owner);
                         if self.respond_to(&owner_val, "const_missing") {
@@ -584,17 +599,24 @@ impl Interp {
                     args: Vec::new(),
                     is_method: false,
                     singleton_for: Some(t.clone()),
+                    const_scope: match &t {
+                        Value::Class(c) => Some(c.clone()),
+                        _ => None,
+                    },
                 });
                 let cenv = Env::root();
                 self.vis_stack.push(VisScope {
                     singleton: true,
                     vis: Vis::Public,
                 });
-                let r = self.eval_nodes(body, &cenv);
+                let r = if body.is_empty() {
+                    Ok(Value::Nil)
+                } else {
+                    self.eval_nodes(body, &cenv)
+                };
                 self.vis_stack.pop();
                 self.frames.pop();
-                r?;
-                Ok(t)
+                r
             }
             Node::DynSymbol(parts) => {
                 let mut s = String::new();
@@ -682,6 +704,7 @@ impl Interp {
                     self.current_block(),
                     sn,
                     sc,
+                    Some(self.const_class()),
                 );
                 self.lambda_cache.insert(key, Value::Proc(p.clone()));
                 Ok(Value::Proc(p))
@@ -822,6 +845,7 @@ impl Interp {
                 self.current_block(),
                 sn,
                 sc,
+                Some(self.const_class()),
             )
         }))
     }
@@ -1004,17 +1028,33 @@ impl Interp {
             params: params.clone(),
             body: body.clone(),
             defining_class: class.clone(),
+            const_scope: Some(self.const_class()),
             singleton_target: lex_singleton_target,
         }));
         let mut target = self.frame().singleton_for.clone();
         if let Some(r) = receiver {
             target = Some(self.eval(r, env)?);
         }
+        let target_frozen = match &target {
+            Some(Value::Class(c)) => c.borrow().frozen,
+            Some(Value::Obj(o)) => o.borrow().frozen,
+            Some(Value::Str(s)) => s.borrow().frozen,
+            Some(Value::Hash(h)) => h.borrow().frozen,
+            _ => false,
+        };
+        if target_frozen || (target.is_none() && class.borrow().frozen) {
+            return Err(self.raise_exc(
+                "FrozenError",
+                "can't modify frozen class/module",
+            ));
+        }
         let in_singleton_body = self.frame().singleton_for.is_some();
-        let def_vis = if in_singleton_body {
-            self.current_vis(true)
-        } else if target.is_some() || singleton {
+        // An explicit receiver (`def self.x`, `def obj.x`) is always public,
+        // even under a `private` in the enclosing body.
+        let def_vis = if singleton || receiver.is_some() {
             Vis::Public
+        } else if in_singleton_body {
+            self.current_vis(true)
         } else {
             self.current_vis(false)
         };
@@ -1078,7 +1118,9 @@ impl Interp {
                 }
             }
         } else {
-            if class.borrow().module_function_mode {
+            // `module_function`'s toggle only affects defs lexically in the
+            // module body, not a `def` executed later inside a method.
+            if !self.frame().is_method && class.borrow().module_function_mode {
                 // In module_function toggle mode the instance-side copy turns
                 // private and a singleton copy is made.
                 let mut b = class.borrow_mut();
@@ -1149,6 +1191,25 @@ impl Interp {
                     None => None,
                 };
                 let class = if let Some(c) = existing {
+                    if let Some(e) = superclass {
+                        let v = self.eval(e, env)?;
+                        let sup = match v {
+                            Value::Class(s) if !s.borrow().is_module => s,
+                            _ => {
+                                return Err(self.raise_exc(
+                                    "TypeError",
+                                    "superclass must be a Class",
+                                ))
+                            }
+                        };
+                        let cur = c.borrow().superclass.clone();
+                        if !cur.as_ref().map(|x| Rc::ptr_eq(x, &sup)).unwrap_or(false) {
+                            return Err(self.raise_exc(
+                                "TypeError",
+                                format!("superclass mismatch for class {name}"),
+                            ));
+                        }
+                    }
                     c
                 } else {
                     let sup = if is_module {
@@ -1158,7 +1219,7 @@ impl Interp {
                             Some(e) => {
                                 let v = self.eval(e, env)?;
                                 match v {
-                                    Value::Class(c) => Some(c),
+                                    Value::Class(c) if !c.borrow().is_module => Some(c),
                                     _ => {
                                         return Err(self.raise_exc(
                                             "TypeError",
@@ -1173,7 +1234,7 @@ impl Interp {
                     let qualified = if let Some(parent) = &container {
                         format!("{}::{}", parent.borrow().name, name)
                     } else {
-                        let d = self.defining_class();
+                        let d = self.const_class();
                         let dn = d.borrow().name.clone();
                         if !dn.is_empty() && !Rc::ptr_eq(&d, &self.rt.borrow().object_class) {
                             format!("{dn}::{name}")
@@ -1181,7 +1242,22 @@ impl Interp {
                             name.clone()
                         }
                     };
-                    let c = crate::value::new_class(qualified, sup, is_module);
+                    let c = crate::value::new_class(qualified, sup.clone(), is_module);
+                    let lexical_parent = container.clone().or_else(|| Some(self.const_class()));
+                    c.borrow_mut().lexical_parent = lexical_parent;
+                    if !is_module {
+                        if let Some(s) = &sup {
+                            let sup_val = Value::Class(s.clone());
+                            if self.respond_to(&sup_val, "inherited") {
+                                self.send(
+                                    sup_val,
+                                    "inherited",
+                                    vec![Value::Class(c.clone())],
+                                    None,
+                                )?;
+                            }
+                        }
+                    }
                     match &container {
                         Some(parent) => {
                             parent
@@ -1190,7 +1266,7 @@ impl Interp {
                                 .insert(name.clone(), Value::Class(c.clone()));
                         }
                         None => {
-                            self.defining_class()
+                            self.const_class()
                                 .borrow_mut()
                                 .constants
                                 .insert(name.clone(), Value::Class(c.clone()));
@@ -1209,13 +1285,18 @@ impl Interp {
                     args: Vec::new(),
                     is_method: false,
                     singleton_for: None,
+                    const_scope: None,
                 });
                 let cenv = Env::root();
                 self.vis_stack.push(VisScope {
                     singleton: false,
                     vis: Vis::Public,
                 });
-                let r = self.eval_nodes(body, &cenv);
+                let r = if body.is_empty() {
+                    Ok(Value::Nil)
+                } else {
+                    self.eval_nodes(body, &cenv)
+                };
                 self.vis_stack.pop();
                 self.frames.pop();
                 return r;
@@ -1352,6 +1433,7 @@ impl Interp {
                     self.current_block(),
                     self.nearest_super().0,
                     self.nearest_super().1,
+                    Some(self.const_class()),
                 )),
                 None => self.eval_block_arg(args, None, env)?,
             };
@@ -1426,7 +1508,7 @@ impl Interp {
                 .globals
                 .contains_key(name.as_str()),
             Node::Var(VarKind::Class, name) => {
-                self.defining_class().borrow().ivars.contains_key(name)
+                self.const_class().borrow().ivars.contains_key(name)
             }
             Node::Const(scope, name) => {
                 let sv = scope
@@ -1487,7 +1569,7 @@ impl Interp {
                 .cloned()
                 .unwrap_or(Value::Nil)),
             VarKind::Class => Ok(self
-                .defining_class()
+                .const_class()
                 .borrow()
                 .ivars
                 .get(name)
@@ -1574,7 +1656,10 @@ impl Interp {
                 Ok(value)
             }
             Node::Var(VarKind::Class, name) => {
-                let c = self.defining_class();
+                let c = self.const_class();
+                if c.borrow().frozen {
+                    return Err(self.raise_exc("FrozenError", "can't modify frozen class/module"));
+                }
                 c.borrow_mut().ivars.insert(name.clone(), value.clone());
                 Ok(value)
             }
@@ -1584,7 +1669,7 @@ impl Interp {
                         let sv = self.eval(e, env)?;
                         match sv {
                             Value::Class(c) => {
-                                c.borrow_mut().constants.insert(name.clone(), value.clone());
+                                self.assign_const(c, name, value.clone())?;
                             }
                             _ => {
                                 return Err(self.raise_exc(
@@ -1595,10 +1680,8 @@ impl Interp {
                         }
                     }
                     None => {
-                        self.defining_class()
-                            .borrow_mut()
-                            .constants
-                            .insert(name.clone(), value.clone());
+                        let c = self.const_class();
+                        self.assign_const(c, name, value.clone())?;
                     }
                 }
                 Ok(value)
@@ -1610,11 +1693,14 @@ impl Interp {
                 ..
             } if args.is_empty() => {
                 let recv = self.eval(r, env)?;
-                self.send(recv, &format!("{name}="), vec![value.clone()], None)?;
+                let setter = format!("{name}=");
+                self.check_call_visibility(&recv, &setter)?;
+                self.send(recv, &setter, vec![value.clone()], None)?;
                 Ok(value)
             }
             Node::Index(r, idx) => {
                 let recv = self.eval(r, env)?;
+                self.check_call_visibility(&recv, "[]=")?;
                 let mut argv = self.eval_args(idx, env)?;
                 argv.push(value.clone());
                 self.send(recv, "[]=", argv, None)?;
@@ -1622,6 +1708,32 @@ impl Interp {
             }
             _ => Err(self.raise_exc("SyntaxError", "invalid assignment target")),
         }
+    }
+
+    /// Define `name` in `parent`, naming an anonymous class or module that is
+    /// being bound to the constant.
+    fn assign_const(&mut self, parent: Class, name: &str, value: Value) -> RtResult {
+        if let Value::Class(c) = &value {
+            let pname = parent.borrow().name.clone();
+            let at_top = Rc::ptr_eq(&parent, &self.rt.borrow().object_class) || pname.is_empty();
+            let mut b = c.borrow_mut();
+            if b.name.is_empty() {
+                b.name = if at_top {
+                    name.to_string()
+                } else {
+                    format!("{pname}::{name}")
+                };
+            }
+            if b.lexical_parent.is_none() {
+                b.lexical_parent = Some(parent.clone());
+            }
+            drop(b);
+        }
+        parent
+            .borrow_mut()
+            .constants
+            .insert(name.to_string(), value.clone());
+        Ok(value)
     }
 
     fn assign_target(&mut self, t: &Target, value: Value, env: &Rc<Env>) -> RtResult {
@@ -1643,7 +1755,13 @@ impl Interp {
                     Ok(value)
                 }
                 VarKind::Class => {
-                    let c = self.defining_class();
+                    let c = self.const_class();
+                    if c.borrow().frozen {
+                        return Err(self.raise_exc(
+                            "FrozenError",
+                            "can't modify frozen class/module",
+                        ));
+                    }
                     c.borrow_mut().ivars.insert(name.clone(), value.clone());
                     Ok(value)
                 }
@@ -1653,25 +1771,26 @@ impl Interp {
                     Some(e) => {
                         let sv = self.eval(e, env)?;
                         if let Value::Class(c) = sv {
-                            c.borrow_mut().constants.insert(name.clone(), value.clone());
+                            self.assign_const(c, name, value.clone())?;
                         }
                     }
                     None => {
-                        self.defining_class()
-                            .borrow_mut()
-                            .constants
-                            .insert(name.clone(), value.clone());
+                        let c = self.const_class();
+                        self.assign_const(c, name, value.clone())?;
                     }
                 }
                 Ok(value)
             }
             Target::Attr(r, name) => {
                 let recv = self.eval(r, env)?;
-                self.send(recv, &format!("{name}="), vec![value.clone()], None)?;
+                let setter = format!("{name}=");
+                self.check_call_visibility(&recv, &setter)?;
+                self.send(recv, &setter, vec![value.clone()], None)?;
                 Ok(value)
             }
             Target::Index(r, idx) => {
                 let recv = self.eval(r, env)?;
+                self.check_call_visibility(&recv, "[]=")?;
                 let mut argv = Vec::new();
                 for a in idx {
                     argv.push(self.eval(a, env)?);
@@ -1778,8 +1897,16 @@ impl Interp {
             None => {
                 let rt = self.rt.borrow();
                 for f in self.frames.iter().rev() {
-                    if let Some(v) = rt.const_in(&f.defining_class, name) {
-                        return Some(v);
+                    let mut cur = Some(
+                        f.const_scope
+                            .clone()
+                            .unwrap_or_else(|| f.defining_class.clone()),
+                    );
+                    while let Some(c) = cur {
+                        if let Some(v) = rt.const_in(&c, name) {
+                            return Some(v);
+                        }
+                        cur = c.borrow().lexical_parent.clone();
                     }
                 }
                 rt.const_in(&rt.object_class, name)
@@ -1910,6 +2037,7 @@ impl Interp {
                     args: args.clone(),
                     is_method: true,
                     singleton_for: rm.singleton_target.clone(),
+                    const_scope: rm.const_scope.clone(),
                 });
                 let bind = self.bind_params(&rm.params, &args, block, &env, true);
                 let r = match bind {
@@ -1953,6 +2081,7 @@ impl Interp {
                 super_name,
                 super_class,
                 singleton_for,
+                const_scope,
             } => {
                 let arity = params.arity();
                 if !p.lambda {
@@ -1977,6 +2106,7 @@ impl Interp {
                     args: args.clone(),
                     is_method: false,
                     singleton_for: singleton_for.clone(),
+                    const_scope: const_scope.clone(),
                 });
                 let bind = self.bind_params(params, &args, call_block, &benv, p.lambda);
                 if bind.is_ok()

@@ -454,6 +454,7 @@ pub fn new_class(
         private_constants: HashSet::new(),
         deprecated_constants: HashSet::new(),
         module_function_mode: false,
+        lexical_parent: None,
     }))
 }
 
@@ -482,6 +483,8 @@ pub struct ClassObj {
     /// Set by the no-argument `module_function`; later `def`s also become
     /// singleton methods and turn private.
     pub module_function_mode: bool,
+    /// The class/module this one is lexically nested in, for constant lookup.
+    pub lexical_parent: Option<Class>,
 }
 
 impl fmt::Debug for ClassObj {
@@ -509,6 +512,9 @@ pub struct RubyMethod {
     pub params: Params,
     pub body: Rc<Vec<crate::ast::Node>>,
     pub defining_class: Class,
+    /// Lexical class for constant lookup in the method body. Differs from
+    /// `defining_class` when the method was written in a `class_eval` block.
+    pub const_scope: Option<Class>,
     /// When the method was written inside a `class << target` body, this is
     /// that target; a `def` in the method body then defines singleton methods
     /// on it.
@@ -616,6 +622,9 @@ pub enum ProcKind {
         /// Set for blocks evaluated by `instance_eval`, so `def` inside them
         /// defines singleton methods on the receiver.
         singleton_for: Option<Value>,
+        /// Lexical class for constant lookup, kept from where the block was
+        /// written even when `class_eval` rebinds its definition target.
+        const_scope: Option<Class>,
     },
     Native(Rc<dyn Fn(&mut Interp, Vec<Value>) -> RtResult>),
 }
@@ -636,7 +645,7 @@ impl fmt::Debug for ProcObj {
 }
 
 impl ProcObj {
-    pub fn from_block(block: &BlockLit, env: Rc<Env>, self_val: Value, defining_class: Class, yield_block: Option<Rc<ProcObj>>, super_name: Option<String>, super_class: Option<Class>) -> Rc<ProcObj> {
+    pub fn from_block(block: &BlockLit, env: Rc<Env>, self_val: Value, defining_class: Class, yield_block: Option<Rc<ProcObj>>, super_name: Option<String>, super_class: Option<Class>, const_scope: Option<Class>) -> Rc<ProcObj> {
         Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
             lambda: false,
             kind: ProcKind::Ruby {
@@ -649,11 +658,12 @@ impl ProcObj {
                 super_name,
                 super_class,
                 singleton_for: None,
+                const_scope,
             },
         })
     }
 
-    pub fn from_lambda(block: &BlockLit, env: Rc<Env>, self_val: Value, defining_class: Class, yield_block: Option<Rc<ProcObj>>, super_name: Option<String>, super_class: Option<Class>) -> Rc<ProcObj> {
+    pub fn from_lambda(block: &BlockLit, env: Rc<Env>, self_val: Value, defining_class: Class, yield_block: Option<Rc<ProcObj>>, super_name: Option<String>, super_class: Option<Class>, const_scope: Option<Class>) -> Rc<ProcObj> {
         Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
             lambda: true,
             kind: ProcKind::Ruby {
@@ -666,6 +676,7 @@ impl ProcObj {
                 super_name,
                 super_class,
                 singleton_for: None,
+                const_scope,
             },
         })
     }

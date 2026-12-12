@@ -196,6 +196,7 @@ pub fn install(rt: &mut Runtime) {
             ("prepend_features", m_prepend_features),
             ("extend_object", m_extend_object),
             ("included", m_noop),
+            ("inherited", m_noop),
             ("prepended", m_noop),
             ("extended", m_noop),
             ("attr", m_attr_reader),
@@ -469,6 +470,7 @@ fn clone_kind(kind: &ProcKind) -> ProcKind {
             super_name,
             super_class,
             singleton_for,
+            const_scope,
         } => ProcKind::Ruby {
             params: params.clone(),
             body: body.clone(),
@@ -479,6 +481,7 @@ fn clone_kind(kind: &ProcKind) -> ProcKind {
             super_name: super_name.clone(),
             super_class: super_class.clone(),
             singleton_for: singleton_for.clone(),
+            const_scope: const_scope.clone(),
         },
         ProcKind::Native(f) => ProcKind::Native(f.clone()),
     }
@@ -1225,6 +1228,9 @@ fn m_undef_method(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("undef_method called on non-class")),
     };
+    if class.borrow().frozen {
+        return Err(interp.raise_exc("FrozenError", "can't modify frozen class/module"));
+    }
     for a in &args {
         let name = match a {
             Value::Symbol(s) => s.to_string(),
@@ -1246,6 +1252,9 @@ fn m_remove_method(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Optio
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("remove_method called on non-class")),
     };
+    if class.borrow().frozen {
+        return Err(interp.raise_exc("FrozenError", "can't modify frozen class/module"));
+    }
     for a in &args {
         let name = match a {
             Value::Symbol(s) => s.to_string(),
@@ -1312,7 +1321,9 @@ fn m_append_features(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Opt
 fn m_prepend_features(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     match (&recv, arg(&args, 0)) {
         (Value::Class(m), Value::Class(base)) => {
-            interp.rt.borrow_mut().prepend_module(&base, m);
+            if !interp.rt.borrow_mut().prepend_module(&base, m) {
+                return Err(interp.argument_error("cyclic prepend"));
+            }
             Ok(recv)
         }
         _ => Err(interp.type_error("prepend_features: expected Module")),
@@ -1378,9 +1389,11 @@ fn k_instance_eval(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Optio
                 params,
                 body,
                 env,
+                defining_class,
                 yield_block,
                 super_name,
                 super_class,
+                const_scope,
                 ..
             } => ProcKind::Ruby {
                 params: params.clone(),
@@ -1392,6 +1405,9 @@ fn k_instance_eval(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Optio
                 super_name: super_name.clone(),
                 super_class: super_class.clone(),
                 singleton_for: Some(recv.clone()),
+                const_scope: const_scope
+                    .clone()
+                    .or_else(|| Some(defining_class.clone())),
             },
             ProcKind::Native(f) => ProcKind::Native(f.clone()),
         },
@@ -1420,9 +1436,26 @@ fn attr_def(interp: &mut Interp, recv: &Value, args: &[Value], reader: bool, wri
     if args.is_empty() {
         return Err(interp.argument_error("wrong number of arguments (given 0, expected 1+)"));
     }
+    if class.borrow().frozen {
+        return Err(interp.raise_exc("FrozenError", "can't modify frozen class/module"));
+    }
     let lex_target = interp.frames.last().and_then(|f| f.singleton_for.clone());
     let singleton = lex_target.is_some();
-    let vis = interp.current_vis(singleton);
+    // The default visibility of the enclosing body only applies when the
+    // receiver is that body's class; `Other.attr_reader` is public.
+    let in_body = interp
+        .frames
+        .last()
+        .map(|f| !f.is_method && Rc::ptr_eq(&f.defining_class, &class))
+        .unwrap_or(false);
+    let module_function = in_body && !singleton && class.borrow().module_function_mode;
+    let vis = if module_function {
+        Vis::Private
+    } else if singleton || in_body {
+        interp.current_vis(singleton)
+    } else {
+        Vis::Public
+    };
     let mut defined = Vec::new();
     for a in args {
         let name = match a {
@@ -1803,9 +1836,11 @@ fn m_class_eval(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<R
                 params,
                 body,
                 env,
+                defining_class,
                 yield_block,
                 super_name,
                 super_class,
+                const_scope,
                 ..
             } => ProcKind::Ruby {
                 params: params.clone(),
@@ -1817,6 +1852,9 @@ fn m_class_eval(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<R
                 super_name: super_name.clone(),
                 super_class: super_class.clone(),
                 singleton_for: None,
+                const_scope: const_scope
+                    .clone()
+                    .or_else(|| Some(defining_class.clone())),
             },
             ProcKind::Native(f) => ProcKind::Native(f.clone()),
         },
@@ -1848,6 +1886,14 @@ fn m_define_method(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option
         return Err(interp.argument_error("no block given"));
     };
     let lex_target = interp.frames.last().and_then(|f| f.singleton_for.clone());
+    let frozen = match &lex_target {
+        Some(Value::Class(c)) => c.borrow().frozen,
+        Some(Value::Obj(o)) => o.borrow().frozen,
+        _ => class.borrow().frozen,
+    };
+    if frozen {
+        return Err(interp.raise_exc("FrozenError", "can't modify frozen class/module"));
+    }
     if let Some(Value::Class(target)) = &lex_target {
         target.borrow_mut().singleton_methods.insert(name.clone(), Method::Proc(p));
         let vis = interp.current_vis(true);
@@ -1856,10 +1902,28 @@ fn m_define_method(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option
     } else if let Some(Value::Obj(target)) = &lex_target {
         target.borrow_mut().singleton_methods.insert(name.clone(), Method::Proc(p));
     } else {
-        class.borrow_mut().methods.insert(name.clone(), Method::Proc(p));
-        let vis = interp.current_vis(false);
-        let mut c = class.borrow_mut();
-        apply_vis(&mut c, false, &name, vis);
+        let in_body = interp
+            .frames
+            .last()
+            .map(|f| !f.is_method && Rc::ptr_eq(&f.defining_class, &class))
+            .unwrap_or(false);
+        let module_function = in_body && class.borrow().module_function_mode;
+        if module_function {
+            let mut c = class.borrow_mut();
+            c.methods.insert(name.clone(), Method::Proc(p.clone()));
+            c.singleton_methods
+                .insert(name.clone(), Method::Proc(p));
+            c.private_methods.insert(name.clone());
+        } else {
+            class.borrow_mut().methods.insert(name.clone(), Method::Proc(p));
+            let vis = if in_body {
+                interp.current_vis(false)
+            } else {
+                Vis::Public
+            };
+            let mut c = class.borrow_mut();
+            apply_vis(&mut c, false, &name, vis);
+        }
     }
     let target = Value::Class(class);
     if name != "method_added" && interp.respond_to(&target, "method_added") {
@@ -1886,20 +1950,36 @@ fn m_instance_methods(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: O
 }
 
 fn m_method_defined(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    if args.is_empty() || args.len() > 2 {
+        return Err(interp.argument_error(format!(
+            "wrong number of arguments (given {}, expected 1..2)",
+            args.len()
+        )));
+    }
     let name = match arg(&args, 0) {
         Value::Symbol(s) => s.to_string(),
         Value::Str(s) => s.borrow().s.clone(),
         _ => return Err(interp.type_error("method name must be a Symbol or String")),
     };
+    let inherit = args.get(1).map(Value::truthy).unwrap_or(true);
     match &recv {
         Value::Class(c) => {
-            let rt = interp.rt.borrow();
-            let has_instance = rt.lookup_method(c, &name).is_some();
-            let has_singleton = rt.find_singleton_method(c, &name).is_some();
-            drop(rt);
-            let vis = interp.rt.borrow().method_visibility(&recv, &name);
-            let visible = has_instance || has_singleton;
-            Ok(Value::Bool(visible && vis != Vis::Private))
+            let (has, private) = {
+                let rt = interp.rt.borrow();
+                if inherit {
+                    let has = rt.lookup_method(c, &name).is_some()
+                        || rt.find_singleton_method(c, &name).is_some();
+                    let private = rt.method_visibility(&recv, &name) == Vis::Private;
+                    (has, private)
+                } else {
+                    let b = c.borrow();
+                    (
+                        b.methods.contains_key(&name) && !b.undef_methods.contains(&name),
+                        b.private_methods.contains(&name),
+                    )
+                }
+            };
+            Ok(Value::Bool(has && !private))
         }
         _ => Ok(Value::Bool(false)),
     }
@@ -1910,6 +1990,9 @@ fn m_alias_method(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("alias_method called on non-class")),
     };
+    if class.borrow().frozen {
+        return Err(interp.raise_exc("FrozenError", "can't modify frozen class/module"));
+    }
     let new = match arg(&args, 0) {
         Value::Symbol(s) => s.to_string(),
         Value::Str(s) => s.borrow().s.clone(),
@@ -1978,6 +2061,9 @@ fn set_visibility(interp: &mut Interp, recv: Value, args: Vec<Value>, vis: Vis) 
         .last()
         .map(|f| f.singleton_for.is_some())
         .unwrap_or(false);
+    if class.borrow().frozen {
+        return Err(interp.raise_exc("FrozenError", "can't modify frozen class/module"));
+    }
     if args.is_empty() {
         class.borrow_mut().module_function_mode = false;
         interp.set_default_vis(singleton, vis);
@@ -2002,6 +2088,25 @@ fn set_visibility(interp: &mut Interp, recv: Value, args: Vec<Value>, vis: Vis) 
             }
         };
         for name in names {
+            if !singleton {
+                // Changing the visibility of an inherited method makes it the
+                // receiver's own, so copy it down first.
+                let needs_copy = {
+                    let b = class.borrow();
+                    !b.methods.contains_key(&name) && !b.undef_methods.contains(&name)
+                };
+                if needs_copy {
+                    let inherited = {
+                        let rt = interp.rt.borrow();
+                        rt.find_method(&class, &name)
+                    };
+                    if let Some((m, owner)) = inherited {
+                        if !Rc::ptr_eq(&owner, &class) {
+                            class.borrow_mut().methods.insert(name.clone(), m);
+                        }
+                    }
+                }
+            }
             let mut c = class.borrow_mut();
             apply_vis(&mut c, singleton, &name, vis);
         }
@@ -2044,11 +2149,22 @@ fn c_new(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcOb
     if Rc::ptr_eq(&class, &rt.borrow().class_class) {
         // Class.new(superclass) { ... }
         let sup = match args.first() {
-            Some(Value::Class(c)) => c.clone(),
+            Some(Value::Class(c)) if !c.borrow().is_module => c.clone(),
             None | Some(Value::Nil) => rt.borrow().object_class.clone(),
             _ => return Err(interp.type_error("superclass must be a Class")),
         };
-        let c = new_class("", Some(sup), false);
+        let c = new_class("", Some(sup.clone()), false);
+        {
+            let sup_val = Value::Class(sup);
+            if interp.respond_to(&sup_val, "inherited") {
+                interp.send(
+                    sup_val,
+                    "inherited",
+                    vec![Value::Class(c.clone())],
+                    None,
+                )?;
+            }
+        }
         if let Some(p) = b {
             let reclassed = reclass_proc(&p, Value::Class(c.clone()), c.clone());
             interp.push_vis_scope(false);
@@ -2224,9 +2340,11 @@ fn reclass_proc(p: &Rc<ProcObj>, self_val: Value, class: Class) -> Rc<ProcObj> {
                 params,
                 body,
                 env,
+                defining_class,
                 yield_block,
                 super_name,
                 super_class,
+                const_scope,
                 ..
             } => ProcKind::Ruby {
                 params: params.clone(),
@@ -2238,6 +2356,9 @@ fn reclass_proc(p: &Rc<ProcObj>, self_val: Value, class: Class) -> Rc<ProcObj> {
                 super_name: super_name.clone(),
                 super_class: super_class.clone(),
                 singleton_for: None,
+                const_scope: const_scope
+                    .clone()
+                    .or_else(|| Some(defining_class.clone())),
             },
             ProcKind::Native(f) => ProcKind::Native(f.clone()),
         },

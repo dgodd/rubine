@@ -274,21 +274,13 @@ fn run_raise_assert(
     explicit_msg: Option<String>,
 ) -> RtResult {
     let p = need_block(interp, &b)?;
-    let (classes, expected_msg) = match explicit_msg {
-        Some(m) => (args, Some(m)),
-        None => {
-            let mut classes = args;
-            let msg = if matches!(classes.last(), Some(Value::Str(_))) {
-                match classes.pop().unwrap() {
-                    Value::Str(s) => Some(s.borrow().s.clone()),
-                    _ => None,
-                }
-            } else {
-                None
-            };
-            (classes, msg)
-        }
-    };
+    // A trailing String is a label for the assertion, not an expected message;
+    // `assert_raise_with_message` is the API that checks the message.
+    let classes: Vec<Value> = args
+        .into_iter()
+        .filter(|v| !matches!(v, Value::Str(_)))
+        .collect();
+    let expected_msg = explicit_msg;
     match interp.invoke_block(&p, Vec::new()) {
         Ok(_) => Err(assertion_error(
             interp,

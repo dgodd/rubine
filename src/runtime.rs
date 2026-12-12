@@ -275,25 +275,56 @@ impl Runtime {
     }
 
     pub fn include_module(&mut self, class: &Class, module: &Class) {
-        if !class
+        if class
             .borrow()
             .includes
             .iter()
             .any(|m| Rc::ptr_eq(m, module))
         {
-            class.borrow_mut().includes.push(module.clone());
+            return;
         }
-    }
-
-    pub fn prepend_module(&mut self, class: &Class, module: &Class) {
-        if !class
+        // Whichever of include/prepend came first keeps its position.
+        if class
             .borrow()
             .prepends
             .iter()
             .any(|m| Rc::ptr_eq(m, module))
         {
-            class.borrow_mut().prepends.push(module.clone());
+            return;
         }
+        class.borrow_mut().includes.push(module.clone());
+    }
+
+    /// Insert `module` ahead of `class`. Returns false when that would create a
+    /// cycle or duplicate an existing position.
+    pub fn prepend_module(&mut self, class: &Class, module: &Class) -> bool {
+        if class
+            .borrow()
+            .prepends
+            .iter()
+            .any(|m| Rc::ptr_eq(m, module))
+        {
+            return true;
+        }
+        // Whichever of include/prepend came first keeps its position.
+        if class
+            .borrow()
+            .includes
+            .iter()
+            .any(|m| Rc::ptr_eq(m, module))
+        {
+            return true;
+        }
+        if Rc::ptr_eq(class, module)
+            || self
+                .ancestors(module)
+                .iter()
+                .any(|c| Rc::ptr_eq(c, class))
+        {
+            return false;
+        }
+        class.borrow_mut().prepends.push(module.clone());
+        true
     }
 
     pub fn ancestors(&self, class: &Class) -> Vec<Class> {
@@ -310,7 +341,9 @@ impl Runtime {
     }
 
     fn collect_ancestors(&self, class: &Class, out: &mut Vec<Class>, depth: usize) {
-        if depth > 64 || out.iter().any(|c| Rc::ptr_eq(c, class)) {
+        // The same module may legitimately appear more than once (prepended at
+        // different levels), so only a depth bound stops a cycle here.
+        if depth > 64 {
             return;
         }
         let prepends = class.borrow().prepends.clone();
