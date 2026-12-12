@@ -1427,6 +1427,7 @@ fn a_rassoc(
 fn a_to_h(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let e = elems(interp, &recv)?;
     let h = Rc::new(RefCell::new(crate::value::HashObj {
+        keywords: false,
         entries: Vec::new(),
         default: None,
         frozen: false,

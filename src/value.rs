@@ -137,6 +137,7 @@ impl Value {
 
     pub fn hash(v: Vec<(Value, Value)>) -> Value {
         Value::Hash(Rc::new(RefCell::new(HashObj {
+            keywords: false,
             entries: v,
             default: None,
             frozen: false,
@@ -151,6 +152,7 @@ impl Value {
     /// A hash whose `class` is a user subclass of Hash.
     pub fn hash_of_class(class: Class, default: Option<Value>) -> Value {
         Value::Hash(Rc::new(RefCell::new(HashObj {
+            keywords: false,
             entries: Vec::new(),
             default,
             frozen: false,
@@ -309,6 +311,9 @@ pub struct HashObj {
     pub default_proc: Option<Rc<ProcObj>>,
     /// When true, keys are matched by object identity instead of `eql?`.
     pub compare_by_identity: bool,
+    /// True when this hash was built from call-site keyword syntax, so it may
+    /// be consumed as keyword arguments rather than a positional Hash.
+    pub keywords: bool,
     /// Methods defined on this particular hash (`def h.default`).
     pub singleton_methods: HashMap<String, Method>,
 }

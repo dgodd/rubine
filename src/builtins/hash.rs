@@ -91,6 +91,7 @@ fn h_s_create(
     _b: Option<Rc<ProcObj>>,
 ) -> RtResult {
     let h = Rc::new(RefCell::new(HashObj {
+        keywords: false,
         entries: Vec::new(),
         default: None,
         frozen: false,
@@ -142,6 +143,7 @@ fn h_dup(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj
     let h = hash(interp, &recv)?;
     let h2 = h.borrow();
     Ok(Value::Hash(Rc::new(RefCell::new(HashObj {
+        keywords: false,
         entries: h2.entries.clone(),
         default: h2.default.clone(),
         frozen: false,
@@ -575,6 +577,7 @@ fn h_each_value(
 fn h_select(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
     let p = need_block(interp, &b)?;
     let h = Rc::new(RefCell::new(HashObj {
+        keywords: false,
         entries: Vec::new(),
         default: None,
         frozen: false,
@@ -599,6 +602,7 @@ fn h_select(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcO
 fn h_reject(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
     let p = need_block(interp, &b)?;
     let h = Rc::new(RefCell::new(HashObj {
+        keywords: false,
         entries: Vec::new(),
         default: None,
         frozen: false,
@@ -636,6 +640,7 @@ fn h_merge(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<Proc
         _ => (None, None, std::collections::HashMap::new(), None, false),
     };
     let h = Rc::new(RefCell::new(HashObj {
+        keywords: false,
         entries: base,
         default,
         frozen: false,
@@ -689,6 +694,7 @@ fn h_to_a(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcOb
 }
 fn h_invert(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let h = Rc::new(RefCell::new(HashObj {
+        keywords: false,
         entries: Vec::new(),
         default: None,
         frozen: false,
@@ -736,6 +742,7 @@ fn h_transform_values(
 ) -> RtResult {
     let p = need_block(interp, &b)?;
     let h = Rc::new(RefCell::new(HashObj {
+        keywords: false,
         entries: Vec::new(),
         default: None,
         frozen: false,
@@ -777,6 +784,7 @@ fn h_transform_keys(
 ) -> RtResult {
     let p = need_block(interp, &b)?;
     let h = Rc::new(RefCell::new(HashObj {
+        keywords: false,
         entries: Vec::new(),
         default: None,
         frozen: false,

@@ -161,6 +161,20 @@ fn serde_feature_works() {
 }
 
 #[test]
+fn positional_hash_is_not_keywords() {
+    let engine = Engine::new();
+    engine.eval("def kw(**opts); opts; end").unwrap();
+    // A Hash built by the embedding API is positional, so a method that takes
+    // only keywords rejects it (as CRuby does).
+    let positional = Value::hash(vec![(Value::symbol("k"), Value::Int(1))]);
+    let err = engine.call("kw", vec![positional]).unwrap_err();
+    assert_eq!(err.class, "ArgumentError");
+    // Keyword syntax at the call site is keywords.
+    let out = engine.eval("kw(k: 2)").unwrap();
+    assert_eq!(out.to_rust_hash().unwrap()["k"].as_i64(), Some(2));
+}
+
+#[test]
 fn lazy_enumerator_works() {
     let engine = Engine::new();
     assert_eq!(

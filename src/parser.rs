@@ -1792,7 +1792,7 @@ impl Parser {
             break;
         }
         if !kw.is_empty() {
-            args.push(Arg::Pos(Node::Hash(kw)));
+            args.push(Arg::Pos(Node::KwHash(kw)));
         }
         Ok(args)
     }
@@ -1832,7 +1832,7 @@ impl Parser {
             break;
         }
         if !kw.is_empty() {
-            args.push(Arg::Pos(Node::Hash(kw)));
+            args.push(Arg::Pos(Node::KwHash(kw)));
         }
         Ok(args)
     }

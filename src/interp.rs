@@ -368,7 +368,8 @@ impl Interp {
                 }
                 Ok(Value::array(out))
             }
-            Node::Hash(pairs) => {
+            Node::Hash(pairs) | Node::KwHash(pairs) => {
+                let keywords = matches!(node, Node::KwHash(_));
                 let h = Rc::new(RefCell::new(HashObj {
                     entries: Vec::new(),
                     default: None,
@@ -377,6 +378,7 @@ impl Interp {
                     ivars: std::collections::HashMap::new(),
                     default_proc: None,
                     compare_by_identity: false,
+                    keywords,
                     singleton_methods: std::collections::HashMap::new(),
                 }));
                 for (k, v) in pairs {
@@ -388,6 +390,7 @@ impl Interp {
             }
             Node::HashSplat(entries) => {
                 let h = Rc::new(RefCell::new(HashObj {
+                    keywords: false,
                     entries: Vec::new(),
                     default: None,
                     frozen: false,
@@ -2074,10 +2077,12 @@ impl Interp {
     ) -> Result<(), Flow> {
         let mut args: Vec<Value> = args.to_vec();
 
-        // Keyword arguments are passed as a trailing hash.
+        // Keyword arguments are passed as a trailing hash built from keyword
+        // syntax. A braced Hash literal passed positionally is not consumed.
         let mut kwargs: Option<Value> = None;
         if (!params.keywords.is_empty() || params.kwrest.is_some())
-            && matches!(args.last(), Some(Value::Hash(_)))
+            && let Some(Value::Hash(h)) = args.last()
+            && h.borrow().keywords
         {
             kwargs = args.pop();
         }

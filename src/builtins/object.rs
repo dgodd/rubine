@@ -696,6 +696,7 @@ fn k_hash(
         Value::Nil => Ok(Value::hash(Vec::new())),
         Value::Array(a) => {
             let h = Rc::new(RefCell::new(crate::value::HashObj {
+                keywords: false,
                 entries: Vec::new(),
                 default: None,
                 frozen: false,
@@ -1179,6 +1180,7 @@ fn dup_value(interp: &mut Interp, recv: &Value, keep_frozen: bool) -> RtResult {
             class: a.borrow().class.clone(),
         }))),
         Value::Hash(h) => Value::Hash(Rc::new(RefCell::new(crate::value::HashObj {
+            keywords: false,
             entries: h.borrow().entries.clone(),
             default: h.borrow().default.clone(),
             frozen: keep_frozen && h.borrow().frozen,
@@ -2699,6 +2701,7 @@ pub(crate) fn c_new(
                 );
             }
             let h = Rc::new(RefCell::new(crate::value::HashObj {
+                keywords: false,
                 entries: Vec::new(),
                 default: args.first().cloned(),
                 frozen: false,
@@ -3526,6 +3529,7 @@ fn e_group_by(
 ) -> RtResult {
     let p = need_block(interp, &b)?;
     let h = Rc::new(RefCell::new(crate::value::HashObj {
+        keywords: false,
         entries: Vec::new(),
         default: None,
         frozen: false,
@@ -3712,6 +3716,7 @@ fn e_tally(
     _b: Option<Rc<ProcObj>>,
 ) -> RtResult {
     let h = Rc::new(RefCell::new(crate::value::HashObj {
+        keywords: false,
         entries: Vec::new(),
         default: None,
         frozen: false,

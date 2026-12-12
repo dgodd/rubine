@@ -99,6 +99,9 @@ pub enum Node {
     Symbol(String),
     Array(Vec<Arg>),
     Hash(Vec<(Node, Node)>),
+    /// Keyword arguments at a call site (`f(k: 1)`); distinct from a braced
+    /// Hash literal, which is positional.
+    KwHash(Vec<(Node, Node)>),
     HashSplat(Vec<HashEntry>),
     Range(Box<Node>, Box<Node>, bool),
     Var(VarKind, String),
