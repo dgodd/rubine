@@ -428,6 +428,7 @@ fn k_raise(interp: &mut Interp, _recv: Value, mut args: Vec<Value>, _b: Option<R
     };
 
     interp.apply_cause(&ex, explicit_cause.as_ref())?;
+    interp.attach_backtrace(&ex);
     interp.rt.borrow_mut().current_exception = Some(ex.clone());
     Err(Flow::Error(Value::Ex(ex)))
 }
@@ -978,6 +979,7 @@ fn dup_value(interp: &mut Interp, recv: &Value, keep_frozen: bool) -> RtResult {
                 message: b.message.clone(),
                 ivars: b.ivars.clone(),
                 backtrace: b.backtrace.clone(),
+                stack: b.stack.clone(),
                 cause: b.cause.clone(),
                 frozen: keep_frozen && b.frozen,
             })))

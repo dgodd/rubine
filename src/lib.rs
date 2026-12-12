@@ -48,6 +48,8 @@ pub struct RubyError {
     pub class: String,
     pub message: String,
     pub parse: bool,
+    /// Ruby-level call stack (method names, innermost first) at the raise point.
+    pub backtrace: Vec<String>,
 }
 
 impl fmt::Display for RubyError {
@@ -83,37 +85,44 @@ fn flow_error(_rt: &Rc<RefCell<Runtime>>, flow: Flow) -> RubyError {
                 let e = e.borrow();
                 let class = e.class.borrow().name.clone();
                 let message = e.message.clone();
+                let backtrace = e.stack.clone();
                 RubyError {
                     class,
                     message,
                     parse: false,
+                    backtrace,
                 }
             }
             other => RubyError {
                 class: "Exception".into(),
                 message: format!("{other:?}"),
                 parse: false,
+                backtrace: Vec::new(),
             },
         },
         Flow::Break(_) => RubyError {
             class: "LocalJumpError".into(),
             message: "break from proc-closure".into(),
             parse: false,
+            backtrace: Vec::new(),
         },
         Flow::Return(_) => RubyError {
             class: "LocalJumpError".into(),
             message: "unexpected return".into(),
             parse: false,
+            backtrace: Vec::new(),
         },
         Flow::Next(_) => RubyError {
             class: "LocalJumpError".into(),
             message: "unexpected next".into(),
             parse: false,
+            backtrace: Vec::new(),
         },
         Flow::Redo | Flow::Retry => RubyError {
             class: "LocalJumpError".into(),
             message: "unexpected control flow".into(),
             parse: false,
+            backtrace: Vec::new(),
         },
     }
 }
@@ -124,6 +133,37 @@ fn key_string(v: &Value) -> Option<String> {
         Value::Symbol(s) => Some(s.to_string()),
         Value::Int(i) => Some(i.to_string()),
         _ => None,
+    }
+}
+
+fn convert_hash_result(
+    result: &Value,
+    function: &str,
+) -> Result<HashMap<String, Value>, RubyError> {
+    match result {
+        Value::Hash(h) => {
+            let entries = h.borrow().entries.clone();
+            let mut out = HashMap::new();
+            for (k, v) in entries {
+                let key = key_string(&k).ok_or_else(|| RubyError {
+                    class: "TypeError".into(),
+                    message: "returned Hash keys must be strings or symbols".into(),
+                    parse: false,
+                    backtrace: Vec::new(),
+                })?;
+                out.insert(key, v);
+            }
+            Ok(out)
+        }
+        other => Err(RubyError {
+            class: other.type_name().to_string(),
+            message: format!(
+                "function `{function}' must return a Hash, got {}",
+                other.type_name()
+            ),
+            parse: false,
+            backtrace: Vec::new(),
+        }),
     }
 }
 
@@ -172,6 +212,7 @@ impl Engine {
             class: "SyntaxError".into(),
             message: e,
             parse: true,
+            backtrace: Vec::new(),
         })?;
         let mut interp = Interp::new(self.rt.clone());
         let r = interp.run_program(&nodes);
@@ -215,29 +256,24 @@ impl Engine {
     ) -> Result<HashMap<String, Value>, RubyError> {
         self.eval(source)?;
         let result = self.call_with_hash(function, input)?;
-        match result {
-            Value::Hash(h) => {
-                let entries = h.borrow().entries.clone();
-                let mut out = HashMap::new();
-                for (k, v) in entries {
-                    let key = key_string(&k).ok_or_else(|| RubyError {
-                        class: "TypeError".into(),
-                        message: "returned Hash keys must be strings or symbols".into(),
-                        parse: false,
-                    })?;
-                    out.insert(key, v);
-                }
-                Ok(out)
-            }
-            other => Err(RubyError {
-                class: other.type_name().to_string(),
-                message: format!(
-                    "function `{function}' must return a Hash, got {}",
-                    other.type_name()
-                ),
-                parse: false,
-            }),
-        }
+        convert_hash_result(&result, function)
+    }
+
+    /// Parse and evaluate `source` once, returning a handle that calls
+    /// `function` without re-parsing or re-evaluating the source each time.
+    ///
+    /// Use this in hot loops instead of `run_function_hash`, which re-parses on
+    /// every call.
+    pub fn prepare(
+        &self,
+        source: &str,
+        function: &str,
+    ) -> Result<PreparedFunction, RubyError> {
+        self.eval(source)?;
+        Ok(PreparedFunction {
+            engine: self.clone(),
+            name: function.to_string(),
+        })
     }
 
     /// Evaluate source and return the value of an arbitrary expression.
@@ -305,6 +341,33 @@ impl Engine {
             report.failures.push(("<load>".into(), e.to_string()));
         }
         Ok(report)
+    }
+}
+
+/// A function that has already been parsed and evaluated once. Calling it does
+/// not re-parse the source.
+#[derive(Clone)]
+pub struct PreparedFunction {
+    engine: Engine,
+    name: String,
+}
+
+impl PreparedFunction {
+    pub fn call(&self, args: Vec<Value>) -> Result<Value, RubyError> {
+        self.engine.call(&self.name, args)
+    }
+
+    pub fn call_with_hash(&self, input: HashMap<String, Value>) -> Result<Value, RubyError> {
+        self.engine.call_with_hash(&self.name, input)
+    }
+
+    /// Call with a Hash of inputs and convert the returned Hash to Rust.
+    pub fn call_hash(
+        &self,
+        input: HashMap<String, Value>,
+    ) -> Result<HashMap<String, Value>, RubyError> {
+        let v = self.engine.call_with_hash(&self.name, input)?;
+        convert_hash_result(&v, &self.name)
     }
 }
 

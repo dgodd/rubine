@@ -141,6 +141,32 @@ fn limits_apply_to_function_calls() {
 }
 
 #[test]
+fn prepared_function_runs_repeatedly() {
+    let engine = Engine::new();
+    let f = engine
+        .prepare("def t(i); { n: i[:n] + 1 }; end", "t")
+        .unwrap();
+    for k in 0i64..10 {
+        let mut input = HashMap::new();
+        input.insert("n".to_string(), Value::from(k));
+        let out = f.call_hash(input).unwrap();
+        assert_eq!(out["n"].as_i64(), Some(k + 1));
+    }
+}
+
+#[test]
+fn runtime_errors_carry_a_backtrace() {
+    let engine = Engine::new();
+    engine
+        .eval("def boom; raise 'x'; end; def outer; boom; end")
+        .unwrap();
+    let err = engine.call("outer", Vec::new()).unwrap_err();
+    assert_eq!(err.class, "RuntimeError");
+    assert!(err.backtrace.iter().any(|f| f == "outer"), "{:?}", err.backtrace);
+    assert!(err.backtrace.iter().any(|f| f == "boom"), "{:?}", err.backtrace);
+}
+
+#[test]
 fn core_specs_pass() {
     // These mruby-core spec files are fully supported. They act as a
     // regression suite for the interpreter's language semantics.

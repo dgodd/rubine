@@ -2760,8 +2760,22 @@ impl Interp {
                 ex.borrow_mut().cause = Some(bang);
             }
         }
+        self.attach_backtrace(&ex);
         self.rt.borrow_mut().current_exception = Some(ex.clone());
         Flow::Error(Value::Ex(ex))
+    }
+
+    /// Record the current Ruby call stack on an exception that has none yet.
+    pub fn attach_backtrace(&self, ex: &ExVal) {
+        let mut e = ex.borrow_mut();
+        if e.stack.is_empty() {
+            e.stack = self
+                .frames
+                .iter()
+                .rev()
+                .map(|f| f.method_name.clone())
+                .collect();
+        }
     }
 
     /// The exception named by `$!` while a rescue/ensure clause runs.
@@ -2858,6 +2872,7 @@ impl Interp {
     pub fn raise_value(&mut self, v: Value) -> Flow {
         match v {
             Value::Ex(e) => {
+                self.attach_backtrace(&e);
                 self.rt.borrow_mut().current_exception = Some(e.clone());
                 Flow::Error(Value::Ex(e))
             }
@@ -2865,6 +2880,7 @@ impl Interp {
             Value::Class(c) => {
                 let msg = c.borrow().name.clone();
                 let ex = ExObj::new(c.clone(), msg);
+                self.attach_backtrace(&ex);
                 self.rt.borrow_mut().current_exception = Some(ex.clone());
                 Flow::Error(Value::Ex(ex))
             }

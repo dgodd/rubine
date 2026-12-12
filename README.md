@@ -49,6 +49,12 @@ let v = engine.call_with_hash("add", map)?;
 // The main embedding entry point: the Ruby function must return a Hash.
 let out: HashMap<String, Value> = engine.run_function_hash(source, "transform", input)?;
 
+// In a hot loop, parse/evaluate once and call repeatedly instead:
+let f = engine.prepare(source, "transform")?;
+for input in inputs {
+    let out = f.call_hash(input)?;
+}
+
 // Output produced by puts/print/p is captured, not written to stdout.
 let text = engine.take_output();
 ```
@@ -63,9 +69,10 @@ single-threaded and not `Send`.
 
 ### Errors
 
-Ruby exceptions come back as `RubyError { class, message, parse }`; parse errors set
-`parse = true`. A non-Hash result from `run_function_hash` is reported as an error whose
-`class` is the returned value's Ruby type.
+Ruby exceptions come back as `RubyError { class, message, parse, backtrace }`; parse
+errors set `parse = true` and carry the line in `message`. `backtrace` holds the Ruby call
+stack (innermost method first) captured at the raise point. A non-Hash result from
+`run_function_hash` is reported as an error whose `class` is the returned value's Ruby type.
 
 ### Running untrusted code
 

@@ -688,6 +688,9 @@ pub struct ExObj {
     pub message: String,
     pub ivars: HashMap<String, Value>,
     pub backtrace: Vec<String>,
+    /// Host-facing call stack captured at raise time. Not exposed to Ruby (its
+    /// `Exception#backtrace` stays empty, as before).
+    pub stack: Vec<String>,
     pub cause: Option<ExVal>,
     pub frozen: bool,
 }
@@ -699,6 +702,7 @@ impl ExObj {
             message: message.into(),
             ivars: HashMap::new(),
             backtrace: Vec::new(),
+            stack: Vec::new(),
             cause: None,
             frozen: false,
         }))
