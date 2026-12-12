@@ -235,3 +235,7 @@ visibility enforcement.
 ```sh
 cargo test
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
