@@ -17,6 +17,7 @@ pub(crate) mod regexp;
 pub(crate) mod string;
 mod structs;
 mod test;
+mod time;
 
 use std::cmp::Ordering;
 use std::rc::Rc;
@@ -30,6 +31,7 @@ pub fn install(rt: &mut Runtime) {
     numeric::install(rt);
     string::install(rt);
     structs::install(rt);
+    time::install(rt);
     array::install(rt);
     hash::install(rt);
     math::install(rt);

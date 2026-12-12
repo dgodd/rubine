@@ -161,6 +161,25 @@ fn serde_feature_works() {
 }
 
 #[test]
+fn time_works() {
+    let engine = Engine::new();
+    assert_eq!(
+        engine.eval("Time.at(0).to_s").unwrap().as_str().unwrap(),
+        "1970-01-01 00:00:00 UTC"
+    );
+    assert_eq!(engine.eval("Time.at(86400).day").unwrap().as_i64(), Some(2));
+    assert_eq!(
+        engine
+            .eval("(Time.at(10) - Time.at(4)).to_i")
+            .unwrap()
+            .as_i64(),
+        Some(6)
+    );
+    assert!(engine.eval("Time.now.to_i > 0").unwrap().truthy());
+    assert!(engine.eval("Time.at(0) < Time.at(1)").unwrap().truthy());
+}
+
+#[test]
 fn struct_works() {
     let engine = Engine::new();
     assert_eq!(
