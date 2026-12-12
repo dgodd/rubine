@@ -105,6 +105,13 @@ let back = rubine::Value::from_json(&serde_json::json!({"n": 2}));
 
 JSON object keys become Ruby symbols, matching the hash input convention.
 
+### Lazy enumerators
+
+`Enumerable#lazy` returns an `Enumerator` that records `map`, `select`/`filter`,
+`reject`, `take`, and `drop` and evaluates them on `first`, `to_a`, or `each`.
+Integer ranges are streamed, so `(1..Float::INFINITY).lazy.map { |x| x * x }.first(4)`
+terminates; other sources are materialised before the chain runs.
+
 ### Errors
 
 Ruby exceptions come back as `RubyError { class, message, parse, backtrace }`; parse

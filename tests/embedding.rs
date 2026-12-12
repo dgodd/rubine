@@ -161,6 +161,34 @@ fn serde_feature_works() {
 }
 
 #[test]
+fn lazy_enumerator_works() {
+    let engine = Engine::new();
+    assert_eq!(
+        engine
+            .eval("(1..10).lazy.map { |x| x * 2 }.select { |x| x % 3 == 0 }.to_a.length")
+            .unwrap()
+            .as_i64(),
+        Some(3)
+    );
+    assert_eq!(
+        engine
+            .eval("(1..Float::INFINITY).lazy.map { |x| x * x }.first(4).inspect")
+            .unwrap()
+            .as_str()
+            .unwrap(),
+        "[1, 4, 9, 16]"
+    );
+    assert_eq!(
+        engine
+            .eval("(1..100).lazy.drop(2).take(3).first(2).inspect")
+            .unwrap()
+            .as_str()
+            .unwrap(),
+        "[3, 4]"
+    );
+}
+
+#[test]
 fn time_works() {
     let engine = Engine::new();
     assert_eq!(

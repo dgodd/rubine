@@ -5,6 +5,7 @@
 //! performance- and semantics-sensitive primitives.
 
 mod array;
+mod enumerator;
 mod exception;
 mod hash;
 mod math;
@@ -33,6 +34,7 @@ pub fn install(rt: &mut Runtime) {
     structs::install(rt);
     time::install(rt);
     array::install(rt);
+    enumerator::install(rt);
     hash::install(rt);
     math::install(rt);
     range::install(rt);
