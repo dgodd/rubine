@@ -166,11 +166,60 @@ pub fn compare(
     b: &Value,
     block: &Option<Rc<ProcObj>>,
 ) -> Result<Ordering, Flow> {
-    let v = match block {
-        Some(p) => interp.invoke_block(p, vec![a.clone(), b.clone()])?,
-        None => interp.send(a.clone(), "<=>", vec![b.clone()], None)?,
-    };
-    ordering_of(interp, &v)
+    match block {
+        Some(p) => {
+            let v = interp.invoke_block(p, vec![a.clone(), b.clone()])?;
+            ordering_of_block(interp, a, b, &v)
+        }
+        None => {
+            let v = interp.send(a.clone(), "<=>", vec![b.clone()], None)?;
+            ordering_of(interp, &v)
+        }
+    }
+}
+
+/// Read a sort block's answer as an ordering.
+///
+/// The block may answer with any object that can say `> 0` or `< 0`; an
+/// Integer or Float is just the common case. A `nil` answer carries no order
+/// at all and raises, and a NaN compares as a tie because it is neither
+/// greater nor less than anything.
+pub fn ordering_of_block(
+    interp: &mut Interp,
+    a: &Value,
+    b: &Value,
+    v: &Value,
+) -> Result<Ordering, Flow> {
+    match v {
+        Value::Int(i) => Ok(i.cmp(&0)),
+        Value::Float(f) => Ok(if *f < 0.0 {
+            Ordering::Less
+        } else if *f > 0.0 {
+            Ordering::Greater
+        } else {
+            Ordering::Equal
+        }),
+        Value::Nil => Err(interp.argument_error(format!(
+            "comparison of {} with {} failed",
+            a.type_name(),
+            b.type_name()
+        ))),
+        other => {
+            if interp
+                .send(other.clone(), ">", vec![Value::Int(0)], None)?
+                .truthy()
+            {
+                Ok(Ordering::Greater)
+            } else if interp
+                .send(other.clone(), "<", vec![Value::Int(0)], None)?
+                .truthy()
+            {
+                Ok(Ordering::Less)
+            } else {
+                Ok(Ordering::Equal)
+            }
+        }
+    }
 }
 
 pub fn ordering_of(interp: &mut Interp, v: &Value) -> Result<Ordering, Flow> {

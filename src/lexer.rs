@@ -14,8 +14,8 @@ pub enum Tok {
     Float(f64),
     Str(Vec<RawStrPart>),
     DynSymbol(Vec<RawStrPart>),
-    Words(Vec<String>),
-    Symbols(Vec<String>),
+    Words(Vec<Vec<RawStrPart>>),
+    Symbols(Vec<Vec<RawStrPart>>),
     Symbol(String),
     Ident(String),
     Const(String),
@@ -476,7 +476,13 @@ impl Lexer {
         }
         Ok(match spec.quote {
             Some('\'') => vec![RawStrPart::Lit(body)],
-            _ => split_heredoc_parts(&body)?,
+            _ => split_heredoc_parts(&body)?
+                .into_iter()
+                .map(|p| match p {
+                    RawStrPart::Lit(s) => RawStrPart::Lit(decode_escapes(&s)),
+                    other => other,
+                })
+                .collect(),
         })
     }
 
@@ -596,6 +602,12 @@ impl Lexer {
                 .parse()
                 .map_err(|_| format!("bad float literal on line {}", self.line))?;
             self.emit(Tok::Float(v));
+        } else if s.len() > 1 && s.starts_with('0') {
+            // A leading `0` (including `0_10`) spells an octal integer.
+            let digits: String = s.chars().skip(1).collect();
+            let v = i64::from_str_radix(&digits, 8)
+                .map_err(|_| format!("bad octal literal on line {}", self.line))?;
+            self.emit(Tok::Int(v));
         } else {
             let v: i64 = s
                 .parse()
@@ -632,6 +644,15 @@ impl Lexer {
             c => c,
         };
         let nesting = open != close;
+        if matches!(kind, 'w' | 'W' | 'i' | 'I') {
+            let words = self.lex_percent_words(kind, open, close, nesting)?;
+            if matches!(kind, 'w' | 'W') {
+                self.emit(Tok::Words(words));
+            } else {
+                self.emit(Tok::Symbols(words));
+            }
+            return Ok(());
+        }
         let mut depth = 1usize;
         let mut raw = String::new();
         loop {
@@ -642,7 +663,7 @@ impl Lexer {
             if c == '\\' {
                 if let Some(n) = self.peek() {
                     self.bump();
-                    if kind == 'q' || kind == 'w' || kind == 'i' || kind == 's' {
+                    if kind == 'q' {
                         if n != close && n != '\\' && !n.is_whitespace() {
                             raw.push('\\');
                         }
@@ -675,14 +696,6 @@ impl Lexer {
             raw.push(c);
         }
         match kind {
-            'w' | 'W' => {
-                let words: Vec<String> = raw.split_whitespace().map(|s| s.to_string()).collect();
-                self.emit(Tok::Words(words));
-            }
-            'i' | 'I' => {
-                let words: Vec<String> = raw.split_whitespace().map(|s| s.to_string()).collect();
-                self.emit(Tok::Symbols(words));
-            }
             'q' => self.emit(Tok::Str(vec![RawStrPart::Lit(raw)])),
             's' => self.emit(Tok::Symbol(raw)),
             _ => {
@@ -691,6 +704,115 @@ impl Lexer {
             }
         }
         Ok(())
+    }
+
+    fn lex_percent_words(
+        &mut self,
+        kind: char,
+        open: char,
+        close: char,
+        nesting: bool,
+    ) -> Result<Vec<Vec<RawStrPart>>, String> {
+        let upper = matches!(kind, 'W' | 'I');
+        let mut words: Vec<String> = Vec::new();
+        let mut cur = String::new();
+        let mut started = false;
+        let mut depth = 1usize;
+        loop {
+            let c = self.peek().ok_or_else(|| {
+                format!(
+                    "unterminated percent literal starting near line {}",
+                    self.line
+                )
+            })?;
+            if nesting && c == open {
+                self.bump();
+                depth += 1;
+                cur.push(c);
+                started = true;
+                continue;
+            }
+            if c == close {
+                self.bump();
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+                cur.push(c);
+                started = true;
+                continue;
+            }
+            if c.is_whitespace() {
+                self.bump();
+                if started {
+                    words.push(std::mem::take(&mut cur));
+                    started = false;
+                }
+                continue;
+            }
+            if c == '\\' {
+                self.bump();
+                let n = match self.peek() {
+                    Some(n) => n,
+                    None => break,
+                };
+                self.bump();
+                if upper {
+                    match n {
+                        'n' => cur.push('\n'),
+                        't' => cur.push('\t'),
+                        'r' => cur.push('\r'),
+                        '0' => cur.push('\0'),
+                        'e' => cur.push('\u{1b}'),
+                        's' => cur.push(' '),
+                        other => cur.push(other),
+                    }
+                } else if n == close || n == open || n == '\\' || n.is_whitespace() {
+                    cur.push(n);
+                } else {
+                    cur.push('\\');
+                    cur.push(n);
+                }
+                started = true;
+                continue;
+            }
+            if upper && c == '#' && self.peek_at(1) == Some('{') {
+                cur.push('#');
+                self.bump();
+                cur.push('{');
+                self.bump();
+                let mut d = 1usize;
+                while let Some(x) = self.peek() {
+                    self.bump();
+                    cur.push(x);
+                    if x == '{' {
+                        d += 1;
+                    } else if x == '}' {
+                        d -= 1;
+                        if d == 0 {
+                            break;
+                        }
+                    }
+                }
+                started = true;
+                continue;
+            }
+            cur.push(c);
+            self.bump();
+            started = true;
+        }
+        if started {
+            words.push(cur);
+        }
+        let mut out = Vec::with_capacity(words.len());
+        for w in words {
+            if upper {
+                out.push(parse_interpolated(&w, self.line)?);
+            } else {
+                out.push(vec![RawStrPart::Lit(w)]);
+            }
+        }
+        Ok(out)
     }
 
     fn lex_symbol(&mut self) -> Result<(), String> {
@@ -1038,6 +1160,57 @@ fn interp_heredoc_starts(code: &str) -> Vec<(usize, usize, String, bool, Option<
             }
         }
         i += 1;
+    }
+    out
+}
+
+fn decode_escapes(s: &str) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '\\' && i + 1 < chars.len() {
+            let n = chars[i + 1];
+            i += 2;
+            match n {
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                'r' => out.push('\r'),
+                '0' => out.push('\0'),
+                'a' => out.push('\u{7}'),
+                'b' => out.push('\u{8}'),
+                'e' => out.push('\u{1b}'),
+                'f' => out.push('\u{c}'),
+                's' => out.push(' '),
+                'v' => out.push('\u{b}'),
+                '\\' => out.push('\\'),
+                '"' => out.push('"'),
+                '\'' => out.push('\''),
+                '\n' => {}
+                'x' => {
+                    let mut hex = String::new();
+                    while i < chars.len() && hex.len() < 2 && chars[i].is_ascii_hexdigit() {
+                        hex.push(chars[i]);
+                        i += 1;
+                    }
+                    if let Ok(v) = u8::from_str_radix(&hex, 16) {
+                        if v < 0x80 {
+                            out.push(v as char);
+                        } else {
+                            out.push(char::from_u32(0xE000 + v as u32).unwrap());
+                        }
+                    }
+                }
+                other => {
+                    out.push('\\');
+                    out.push(other);
+                }
+            }
+        } else {
+            out.push(c);
+            i += 1;
+        }
     }
     out
 }

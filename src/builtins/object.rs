@@ -629,6 +629,7 @@ fn k_hash(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
                 ivars: std::collections::HashMap::new(),
                 default_proc: None,
                 compare_by_identity: false,
+                singleton_methods: std::collections::HashMap::new(),
             }));
             for e in a.borrow().elems.clone() {
                 match e {
@@ -962,6 +963,7 @@ fn dup_value(interp: &mut Interp, recv: &Value, keep_frozen: bool) -> RtResult {
             ivars: h.borrow().ivars.clone(),
             default_proc: h.borrow().default_proc.clone(),
             compare_by_identity: false,
+            singleton_methods: std::collections::HashMap::new(),
         }))),
         Value::Obj(o) => Value::Obj(Rc::new(RefCell::new(ObjObj { frozen: keep_frozen && o.borrow().frozen,
             class: o.borrow().class.clone(),
@@ -2110,6 +2112,7 @@ fn c_new(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcOb
                 ivars: std::collections::HashMap::new(),
                 default_proc: b,
                 compare_by_identity: false,
+                singleton_methods: std::collections::HashMap::new(),
             }));
             Ok(Value::Hash(h))
         }
@@ -2792,6 +2795,7 @@ fn e_group_by(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<
         ivars: std::collections::HashMap::new(),
         default_proc: None,
         compare_by_identity: false,
+        singleton_methods: std::collections::HashMap::new(),
     }));
     for e in each_entries(interp, &recv)? {
         let k = interp.invoke_block(&p, vec![e.clone()])?;
@@ -2952,6 +2956,7 @@ fn e_tally(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<Pr
         ivars: std::collections::HashMap::new(),
         default_proc: None,
         compare_by_identity: false,
+        singleton_methods: std::collections::HashMap::new(),
     }));
     for e in each_entries(interp, &recv)? {
         let old = interp.hash_get(&h, &e)?.and_then(|v| v.as_i64()).unwrap_or(0);

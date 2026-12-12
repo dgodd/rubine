@@ -205,6 +205,11 @@ impl Interp {
                 return true;
             }
         }
+        if let Value::Hash(h) = recv {
+            if h.borrow().singleton_methods.contains_key(name) {
+                return true;
+            }
+        }
         if let Value::Class(c) = recv {
             if self.rt.borrow().find_singleton_method(c, name).is_some() {
                 return true;
@@ -234,6 +239,11 @@ impl Interp {
             }
             Value::Proc(p) => {
                 if let Some(m) = p.singleton_methods.borrow().get("method_missing") {
+                    return Some((m.clone(), None));
+                }
+            }
+            Value::Hash(h) => {
+                if let Some(m) = h.borrow().singleton_methods.get("method_missing") {
                     return Some((m.clone(), None));
                 }
             }
@@ -318,6 +328,7 @@ impl Interp {
                     ivars: std::collections::HashMap::new(),
                     default_proc: None,
                     compare_by_identity: false,
+                    singleton_methods: std::collections::HashMap::new(),
                 }));
                 for (k, v) in pairs {
                     let kv = self.eval(k, env)?;
@@ -335,6 +346,7 @@ impl Interp {
                     ivars: std::collections::HashMap::new(),
                     default_proc: None,
                     compare_by_identity: false,
+                    singleton_methods: std::collections::HashMap::new(),
                 }));
                 for entry in entries {
                     match entry {
@@ -693,6 +705,9 @@ impl Interp {
                         Some(Value::Obj(o)) => {
                             o.borrow_mut().singleton_methods.remove(name);
                         }
+                        Some(Value::Hash(h)) => {
+                            h.borrow_mut().singleton_methods.remove(name);
+                        }
                         _ => {
                             let exists = self
                                 .rt
@@ -996,6 +1011,12 @@ impl Interp {
                         .borrow_mut()
                         .insert(name.to_string(), method);
                 }
+                Value::Hash(h) => {
+                    h.borrow_mut()
+                        .singleton_methods
+                        .insert(name.to_string(), method);
+                    self.fire_method_added(Value::Hash(h.clone()), name, true)?;
+                }
                 _ => {}
             }
         } else if singleton {
@@ -1011,6 +1032,12 @@ impl Interp {
                         .singleton_methods
                         .insert(name.to_string(), method);
                     self.fire_method_added(Value::Obj(o.clone()), name, true)?;
+                }
+                Value::Hash(h) => {
+                    h.borrow_mut()
+                        .singleton_methods
+                        .insert(name.to_string(), method);
+                    self.fire_method_added(Value::Hash(h.clone()), name, true)?;
                 }
                 _ => {
                     class.borrow_mut().methods.insert(name.to_string(), method);
@@ -1754,6 +1781,12 @@ impl Interp {
                 return self.invoke_method(recv, name, m, None, args, block);
             }
         }
+        if let Value::Hash(h) = &recv {
+            let m = h.borrow().singleton_methods.get(name).cloned();
+            if let Some(m) = m {
+                return self.invoke_method(recv, name, m, None, args, block);
+            }
+        }
         if let Value::Class(c) = &recv {
             let found = self
                 .rt
@@ -2269,6 +2302,19 @@ impl Interp {
         b: &Value,
         seen: &mut Vec<(usize, usize)>,
     ) -> Result<bool, Flow> {
+        // `a == a` is answered from the objects themselves before `==` is
+        // dispatched, so an object whose `==` says false is still equal to
+        // itself when compared as an array element.
+        match (a, b) {
+            (Value::Obj(x), Value::Obj(y)) if Rc::ptr_eq(x, y) => return Ok(true),
+            (Value::Class(x), Value::Class(y)) if Rc::ptr_eq(x, y) => return Ok(true),
+            (Value::Str(x), Value::Str(y)) if Rc::ptr_eq(x, y) => return Ok(true),
+            (Value::Array(x), Value::Array(y)) if Rc::ptr_eq(x, y) => return Ok(true),
+            (Value::Hash(x), Value::Hash(y)) if Rc::ptr_eq(x, y) => return Ok(true),
+            (Value::Proc(x), Value::Proc(y)) if Rc::ptr_eq(x, y) => return Ok(true),
+            (Value::Ex(x), Value::Ex(y)) if Rc::ptr_eq(x, y) => return Ok(true),
+            _ => {}
+        }
         if self.eq_overridden(a) || self.eq_overridden(b) {
             let r = self.send(a.clone(), "==", vec![b.clone()], None)?;
             return Ok(r.truthy());

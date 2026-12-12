@@ -138,6 +138,7 @@ impl Value {
             ivars: HashMap::new(),
             default_proc: None,
             compare_by_identity: false,
+            singleton_methods: std::collections::HashMap::new(),
         })))
     }
 
@@ -151,6 +152,7 @@ impl Value {
             ivars: HashMap::new(),
             default_proc: None,
             compare_by_identity: false,
+            singleton_methods: std::collections::HashMap::new(),
         })))
     }
 
@@ -307,6 +309,8 @@ pub struct HashObj {
     pub default_proc: Option<Rc<ProcObj>>,
     /// When true, keys are matched by object identity instead of `eql?`.
     pub compare_by_identity: bool,
+    /// Methods defined on this particular hash (`def h.default`).
+    pub singleton_methods: HashMap<String, Method>,
 }
 
 impl fmt::Debug for HashObj {

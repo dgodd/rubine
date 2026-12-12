@@ -93,6 +93,7 @@ fn h_s_create(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc
         ivars: std::collections::HashMap::new(),
         default_proc: None,
         compare_by_identity: false,
+        singleton_methods: std::collections::HashMap::new(),
     }));
     if args.len() == 1 {
         if let Value::Hash(src) = &args[0] {
@@ -143,6 +144,7 @@ fn h_dup(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj
         ivars: h2.ivars.clone(),
         default_proc: h2.default_proc.clone(),
         compare_by_identity: h2.compare_by_identity,
+        singleton_methods: std::collections::HashMap::new(),
     }))))
 }
 
@@ -475,6 +477,7 @@ fn h_select(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcO
         ivars: std::collections::HashMap::new(),
         default_proc: None,
         compare_by_identity: false,
+        singleton_methods: std::collections::HashMap::new(),
     }));
     h.borrow_mut().compare_by_identity =
         matches!(&recv, Value::Hash(src) if src.borrow().compare_by_identity);
@@ -498,6 +501,7 @@ fn h_reject(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcO
         ivars: std::collections::HashMap::new(),
         default_proc: None,
         compare_by_identity: false,
+        singleton_methods: std::collections::HashMap::new(),
     }));
     h.borrow_mut().compare_by_identity =
         matches!(&recv, Value::Hash(src) if src.borrow().compare_by_identity);
@@ -534,6 +538,7 @@ fn h_merge(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<Proc
         ivars,
         default_proc,
         compare_by_identity: cbi,
+        singleton_methods: std::collections::HashMap::new(),
     }));
     merge_into(interp, &h, args, b)?;
     Ok(Value::Hash(h))
@@ -581,6 +586,7 @@ fn h_invert(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<Proc
         ivars: std::collections::HashMap::new(),
         default_proc: None,
         compare_by_identity: false,
+        singleton_methods: std::collections::HashMap::new(),
     }));
     for (k, v) in entries(interp, &recv)? {
         interp.hash_set(&h, v, k)?;
@@ -622,6 +628,7 @@ fn h_transform_values(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Optio
         ivars: std::collections::HashMap::new(),
         default_proc: None,
         compare_by_identity: false,
+        singleton_methods: std::collections::HashMap::new(),
     }));
     for (k, v) in entries(interp, &recv)? {
         let nv = interp.invoke_block(&p, vec![v])?;
@@ -652,6 +659,7 @@ fn h_transform_keys(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<
         ivars: std::collections::HashMap::new(),
         default_proc: None,
         compare_by_identity: false,
+        singleton_methods: std::collections::HashMap::new(),
     }));
     for (k, v) in entries(interp, &recv)? {
         let nk = interp.invoke_block(&p, vec![k])?;

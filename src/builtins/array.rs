@@ -43,6 +43,7 @@ pub fn install(rt: &mut Runtime) {
             ("join", a_join),
             ("reverse", a_reverse),
             ("reverse!", a_reverse_bang),
+            ("replace", a_replace),
             ("sort", a_sort),
             ("sort!", a_sort_bang),
             ("sort_by!", a_sort_by_bang),
@@ -139,6 +140,31 @@ fn norm_index(len: usize, i: i64) -> Option<usize> {
     }
 }
 
+/// Convert a Float to the index it stands for, truncating toward zero.
+///
+/// mruby reads a Float index through `mrb_int`, so a value with no Integer
+/// counterpart (NaN, an infinity, or one too large) is out of range rather
+/// than being silently cast to a platform-dependent number.
+fn float_to_index(interp: &mut Interp, f: f64) -> Result<i64, Flow> {
+    if !f.is_finite() || f >= i64::MAX as f64 || f < i64::MIN as f64 {
+        return Err(interp.raise_exc("RangeError", "float out of range of integer"));
+    }
+    Ok(f.trunc() as i64)
+}
+
+/// Coerce an index argument to an Integer, accepting a Float for its
+/// truncated value (mruby converts Float indices this way).
+fn coerce_index(interp: &mut Interp, v: &Value) -> Result<i64, Flow> {
+    match v {
+        Value::Int(i) => Ok(*i),
+        Value::Float(f) => float_to_index(interp, *f),
+        _ => Err(interp.type_error(format!(
+            "no implicit conversion of {} into Integer",
+            interp.describe(v)
+        ))),
+    }
+}
+
 fn a_self(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     Ok(recv)
 }
@@ -170,29 +196,15 @@ fn a_frozen(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<Pro
 }
 
 fn a_index(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    if args.is_empty() || args.len() > 2 {
+        return Err(interp.argument_error(format!(
+            "wrong number of arguments (given {}, expected 1..2)",
+            args.len()
+        )));
+    }
     let e = elems(interp, &recv)?;
-    match args.first() {
-        Some(Value::Int(_)) => {
-            let i = int(interp, &args, 0)?;
-            let start = match norm_index(e.len(), i) {
-                Some(x) => x,
-                None => {
-                    return Ok(Value::Nil);
-                }
-            };
-            match args.get(1) {
-                Some(_) => {
-                    let n = int(interp, &args, 1)?;
-                    if n < 0 {
-                        return Ok(Value::Nil);
-                    }
-                    let end = (start + n as usize).min(e.len());
-                    Ok(Value::array(e[start..end].to_vec()))
-                }
-                None => Ok(e[start].clone()),
-            }
-        }
-        Some(Value::Range(r)) => {
+    match &args[0] {
+        Value::Range(r) => {
             let b = match &r.begin {
                 Value::Nil => 0,
                 v => interp.expect_int(v)?,
@@ -204,7 +216,33 @@ fn a_index(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
             let (s, en) = range_bounds(interp, e.len(), r)?;
             Ok(Value::array(e[s..en].to_vec()))
         }
-        _ => Ok(Value::Nil),
+        Value::Int(_) | Value::Float(_) => {
+            let i = coerce_index(interp, &args[0])?;
+            let len = e.len() as i64;
+            let start = if i < 0 { len + i } else { i };
+            if start < 0 || start > len {
+                return Ok(Value::Nil);
+            }
+            if args.len() == 2 {
+                let n = coerce_index(interp, &args[1])?;
+                if n < 0 {
+                    return Ok(Value::Nil);
+                }
+                // An index equal to the length answers an empty slice here; an
+                // index past it has already returned nil above.
+                let start = start as usize;
+                let end = (start + n as usize).min(e.len());
+                Ok(Value::array(e[start..end].to_vec()))
+            } else if start == len {
+                Ok(Value::Nil)
+            } else {
+                Ok(e[start as usize].clone())
+            }
+        }
+        _ => Err(interp.type_error(format!(
+            "no implicit conversion of {} into Integer",
+            interp.describe(&args[0])
+        ))),
     }
 }
 
@@ -236,7 +274,7 @@ fn range_bounds(interp: &mut Interp, len: usize, r: &crate::value::RangeObj) -> 
 
 fn a_at(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let e = elems(interp, &recv)?;
-    let i = int(interp, &args, 0)?;
+    let i = coerce_index(interp, &arg(&args, 0))?;
     Ok(match norm_index(e.len(), i) {
         Some(x) => e[x].clone(),
         None => Value::Nil,
@@ -307,22 +345,34 @@ fn a_values_at(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
 }
 
 fn a_first(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    if args.len() > 1 {
+        return Err(interp.argument_error(format!(
+            "wrong number of arguments (given {}, expected 0..1)",
+            args.len()
+        )));
+    }
     let e = elems(interp, &recv)?;
     if args.is_empty() {
         return Ok(e.first().cloned().unwrap_or(Value::Nil));
     }
-    let n = int(interp, &args, 0)?;
+    let n = coerce_index(interp, &args[0])?;
     if n < 0 {
         return Err(interp.argument_error("negative array size"));
     }
     Ok(Value::array(e.into_iter().take(n as usize).collect()))
 }
 fn a_last(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    if args.len() > 1 {
+        return Err(interp.argument_error(format!(
+            "wrong number of arguments (given {}, expected 0..1)",
+            args.len()
+        )));
+    }
     let e = elems(interp, &recv)?;
     if args.is_empty() {
         return Ok(e.last().cloned().unwrap_or(Value::Nil));
     }
-    let n = int(interp, &args, 0)?;
+    let n = coerce_index(interp, &args[0])?;
     if n < 0 {
         return Err(interp.argument_error("negative array size"));
     }
@@ -516,12 +566,31 @@ fn a_index_of(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<P
     }
     Ok(Value::Nil)
 }
-fn a_rindex(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_rindex(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
     let e = elems(interp, &recv)?;
+    if let Some(p) = b {
+        for i in (0..e.len()).rev() {
+            if interp.invoke_block(&p, vec![e[i].clone()])?.truthy() {
+                return Ok(Value::Int(i as i64));
+            }
+        }
+        return Ok(Value::Nil);
+    }
     let needle = arg(&args, 0);
-    for i in (0..e.len()).rev() {
-        if interp.eq(&e[i], &needle)? {
-            return Ok(Value::Int(i as i64));
+    // Walk the receiver live rather than a snapshot: a comparison may shrink
+    // the array, and the cursor has to follow the array's current end.
+    let a = arr(interp, &recv)?;
+    let mut i = a.borrow().elems.len() as i64;
+    while i > 0 {
+        i -= 1;
+        let len = a.borrow().elems.len() as i64;
+        if i >= len {
+            i = len;
+            continue;
+        }
+        let elem = a.borrow().elems[i as usize].clone();
+        if interp.eq(&elem, &needle)? {
+            return Ok(Value::Int(i));
         }
     }
     Ok(Value::Nil)
@@ -592,17 +661,28 @@ fn join_value(interp: &mut Interp, v: &Value, sep: &str, out: &mut String) -> Re
     Ok(())
 }
 fn a_join(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    let e = elems(interp, &recv)?;
+    let a = arr(interp, &recv)?;
     let sep = match args.first() {
         None | Some(Value::Nil) => String::new(),
         Some(v) => interp.to_s_value(v)?,
     };
     let mut out = String::new();
-    for (i, v) in e.iter().enumerate() {
+    // Read the receiver element by element instead of snapshotting it: a
+    // `to_s` called while joining may clear the array, and the walk should
+    // stop where the array now ends rather than emit elements it no longer
+    // holds.
+    let mut i = 0;
+    loop {
+        let elem = {
+            let b = a.borrow();
+            b.elems.get(i).cloned()
+        };
+        let Some(v) = elem else { break };
         if i > 0 {
             out.push_str(&sep);
         }
-        join_value(interp, v, &sep, &mut out)?;
+        join_value(interp, &v, &sep, &mut out)?;
+        i += 1;
     }
     Ok(Value::string(out))
 }
@@ -616,6 +696,14 @@ fn a_reverse_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<R
     check_writable(interp, &recv)?;
     let a = arr(interp, &recv)?;
     a.borrow_mut().elems.reverse();
+    Ok(recv)
+}
+fn a_replace(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    check_writable(interp, &recv)?;
+    let a = arr(interp, &recv)?;
+    let other = arr(interp, &arg(&args, 0))?;
+    let vals = other.borrow().elems.clone();
+    a.borrow_mut().elems = vals;
     Ok(recv)
 }
 fn a_sort(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
@@ -693,17 +781,7 @@ fn a_minus(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
 fn a_times(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let e = elems(interp, &recv)?;
     match arg(&args, 0) {
-        Value::Str(sep) => {
-            let sep = sep.borrow().s.clone();
-            let mut joined = Vec::new();
-            for (i, v) in e.iter().enumerate() {
-                if i > 0 {
-                    joined.push(Value::string(sep.clone()));
-                }
-                joined.push(v.clone());
-            }
-            a_join(interp, Value::array(joined), Vec::new(), None)
-        }
+        Value::Str(_) => a_join(interp, recv.clone(), vec![arg(&args, 0)], None),
         _ => {
             let n = int(interp, &args, 0)?;
             if n < 0 {
@@ -880,20 +958,29 @@ fn a_delete(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<Pro
     let mut removed: Option<Value> = None;
     let mut keep = Vec::new();
     let snapshot = a.borrow().elems.clone();
-    for v in snapshot {
-        if interp.eq(&v, &needle)? {
+    for v in snapshot.iter() {
+        if interp.eq(v, &needle)? {
             if removed.is_none() {
                 removed = Some(v.clone());
             }
         } else {
-            keep.push(v);
+            keep.push(v.clone());
         }
+    }
+    // A comparison may have modified the array while it was being walked. The
+    // counts no longer line up, so refuse rather than write back a stale view.
+    if a.borrow().elems.len() != snapshot.len() {
+        return Err(interp.raise_exc(
+            "RuntimeError",
+            "can't modify array during iteration",
+        ));
     }
     a.borrow_mut().elems = keep;
     if let Some(v) = removed {
         Ok(v)
     } else if let Some(p) = b {
-        interp.invoke_block(&p, Vec::new())
+        // mruby yields the value that was looked for to the block.
+        interp.invoke_block(&p, vec![needle])
     } else {
         Ok(Value::Nil)
     }
@@ -901,7 +988,7 @@ fn a_delete(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<Pro
 fn a_delete_at(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     check_writable(interp, &recv)?;
     let a = arr(interp, &recv)?;
-    let i = int(interp, &args, 0)?;
+    let i = coerce_index(interp, &arg(&args, 0))?;
     let len = a.borrow().elems.len();
     match norm_index(len, i) {
         Some(x) => Ok(a.borrow_mut().elems.remove(x)),
@@ -1109,6 +1196,7 @@ fn a_to_h(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcOb
         ivars: std::collections::HashMap::new(),
         default_proc: None,
         compare_by_identity: false,
+        singleton_methods: std::collections::HashMap::new(),
     }));
     for v in e {
         match v {
@@ -1575,13 +1663,26 @@ fn a_cycle(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<Proc
 }
 
 fn a_index_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+    if args.len() < 2 || args.len() > 3 {
+        return Err(interp.argument_error(format!(
+            "wrong number of arguments (given {}, expected 2..3)",
+            args.len()
+        )));
+    }
     check_writable(interp, &recv)?;
     let a = arr(interp, &recv)?;
-    let mut e = a.borrow_mut();
     let value = arg(&args, args.len().saturating_sub(1));
+    // Copy an Array value before borrowing the receiver mutably: assigning an
+    // array to a slice of itself (`a[1, 0] = a`) would otherwise borrow the
+    // same cell twice.
+    let value_elems = match &value {
+        Value::Array(v) => Some(v.borrow().elems.clone()),
+        _ => None,
+    };
+    let mut e = a.borrow_mut();
     match args.first() {
-        Some(Value::Int(_)) => {
-            let i = int(interp, &args, 0)?;
+        Some(Value::Int(_)) | Some(Value::Float(_)) => {
+            let i = coerce_index(interp, &args[0])?;
             let idx = if i < 0 {
                 let t = e.elems.len() as i64 + i;
                 if t < 0 {
@@ -1597,28 +1698,36 @@ fn a_index_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
                 }
                 e.elems[idx] = value.clone();
             } else {
-                let n = int(interp, &args, 1)?;
+                let n = coerce_index(interp, &args[1])?;
                 if n < 0 {
                     return Err(interp.raise_exc("IndexError", "negative length"));
                 }
-                let vals = match &value {
-                    Value::Array(v) => v.borrow().elems.clone(),
-                    other => vec![other.clone()],
-                };
-                let end = (idx + n as usize).min(e.elems.len());
+                let vals = value_elems
+                    .clone()
+                    .unwrap_or_else(|| vec![value.clone()]);
+                let end = idx.saturating_add(n as usize).min(e.elems.len());
                 e.elems.splice(idx..end, vals);
             }
         }
         Some(Value::Range(r)) => {
             let len = e.elems.len();
+            if let Value::Int(ev) = &r.end {
+                if *ev < 0 && (len as i64).saturating_add(*ev) < 0 {
+                    return Err(interp.raise_exc("IndexError", "index too small for array"));
+                }
+            }
             let (s, en) = range_bounds(interp, len, r)?;
-            let vals = match &value {
-                Value::Array(v) => v.borrow().elems.clone(),
-                other => vec![other.clone()],
-            };
+            let vals = value_elems
+                .clone()
+                .unwrap_or_else(|| vec![value.clone()]);
             e.elems.splice(s..en, vals);
         }
-        _ => return Err(interp.type_error("bad index")),
+        _ => {
+            return Err(interp.type_error(format!(
+                "no implicit conversion of {} into Integer",
+                interp.describe(&arg(&args, 0))
+            )))
+        }
     }
     Ok(value)
 }

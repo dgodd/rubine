@@ -1246,21 +1246,51 @@ impl Parser {
             }
             Tok::Words(words) => {
                 self.advance();
-                Ok(Node::Array(
-                    words
-                        .into_iter()
-                        .map(|w| Arg::Pos(Node::Str(vec![StrPart::Lit(w)])))
-                        .collect(),
-                ))
+                let mut items = Vec::with_capacity(words.len());
+                for parts in words {
+                    let mut out = Vec::new();
+                    for p in parts {
+                        match p {
+                            RawStrPart::Lit(s) => out.push(StrPart::Lit(s)),
+                            RawStrPart::Interp(code) => {
+                                let nodes = Parser::sub(&code, self.flat_locals())?;
+                                let expr = nodes.into_iter().last().unwrap_or(Node::Nil);
+                                out.push(StrPart::Interp(Box::new(expr)));
+                            }
+                        }
+                    }
+                    items.push(Arg::Pos(Node::Str(out)));
+                }
+                Ok(Node::Array(items))
             }
             Tok::Symbols(words) => {
                 self.advance();
-                Ok(Node::Array(
-                    words
-                        .into_iter()
-                        .map(|w| Arg::Pos(Node::Symbol(w)))
-                        .collect(),
-                ))
+                let mut items = Vec::with_capacity(words.len());
+                for parts in words {
+                    if parts.iter().any(|p| matches!(p, RawStrPart::Interp(_))) {
+                        let mut out = Vec::new();
+                        for p in parts {
+                            match p {
+                                RawStrPart::Lit(s) => out.push(StrPart::Lit(s)),
+                                RawStrPart::Interp(code) => {
+                                    let nodes = Parser::sub(&code, self.flat_locals())?;
+                                    let expr = nodes.into_iter().last().unwrap_or(Node::Nil);
+                                    out.push(StrPart::Interp(Box::new(expr)));
+                                }
+                            }
+                        }
+                        items.push(Arg::Pos(Node::DynSymbol(out)));
+                    } else {
+                        let mut s = String::new();
+                        for p in parts {
+                            if let RawStrPart::Lit(t) = p {
+                                s.push_str(&t);
+                            }
+                        }
+                        items.push(Arg::Pos(Node::Symbol(s)));
+                    }
+                }
+                Ok(Node::Array(items))
             }
             Tok::Symbol(s) => {
                 self.advance();
