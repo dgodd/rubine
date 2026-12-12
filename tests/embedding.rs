@@ -4,8 +4,9 @@
 //! defines a function taking a Hash and returning a Hash.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
-use rubine::{Engine, Value};
+use rubine::{Engine, Limits, Value};
 
 fn read_spec(name: &str) -> String {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -100,6 +101,43 @@ fn ruby_exceptions_become_ruby_errors() {
     let err = engine.eval("raise ArgumentError, 'nope'").unwrap_err();
     assert_eq!(err.class, "ArgumentError");
     assert_eq!(err.message, "nope");
+}
+
+#[test]
+fn step_budget_stops_runaway_code() {
+    let engine = Engine::new_with_limits(Limits {
+        max_steps: Some(10_000),
+        ..Default::default()
+    });
+    let err = engine.eval("while true; end").unwrap_err();
+    assert_eq!(err.class, "TimeoutError");
+    assert_eq!(err.message, "execution expired");
+
+    // Ordinary code still runs within the budget.
+    assert_eq!(engine.eval("1 + 1").unwrap().as_i64(), Some(2));
+}
+
+#[test]
+fn wall_clock_timeout_stops_runaway_code() {
+    let engine = Engine::new_with_limits(Limits {
+        max_steps: Some(u64::MAX),
+        timeout: Some(Duration::from_millis(50)),
+        ..Default::default()
+    });
+    let err = engine.eval("while true; end").unwrap_err();
+    assert_eq!(err.class, "TimeoutError");
+}
+
+#[test]
+fn limits_apply_to_function_calls() {
+    let engine = Engine::new();
+    engine.eval("def spin; while true; end; end").unwrap();
+    engine.set_limits(Limits {
+        max_steps: Some(5_000),
+        ..Default::default()
+    });
+    let err = engine.call("spin", Vec::new()).unwrap_err();
+    assert_eq!(err.class, "TimeoutError");
 }
 
 #[test]

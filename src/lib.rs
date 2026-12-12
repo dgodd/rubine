@@ -28,6 +28,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
 use std::rc::Rc;
+use std::time::Duration;
 
 use crate::interp::{Flow, Interp};
 use crate::parser::parse_program;
@@ -62,6 +63,18 @@ impl fmt::Display for RubyError {
 }
 
 impl std::error::Error for RubyError {}
+
+/// Bounds on a single `eval`/`call` used to run untrusted code. A `None` field
+/// means that particular bound is disabled.
+#[derive(Clone, Debug, Default)]
+pub struct Limits {
+    /// Maximum number of evaluator steps (roughly, AST nodes executed).
+    pub max_steps: Option<u64>,
+    /// Wall-clock budget for the call.
+    pub timeout: Option<Duration>,
+    /// Maximum evaluator recursion depth (defaults to 1200).
+    pub max_depth: Option<usize>,
+}
 
 fn flow_error(_rt: &Rc<RefCell<Runtime>>, flow: Flow) -> RubyError {
     match flow {
@@ -134,6 +147,22 @@ impl Engine {
             rt: Rc::new(RefCell::new(Runtime::new())),
             output: Rc::new(RefCell::new(String::new())),
         }
+    }
+
+    /// An engine configured with execution limits (see [`Limits`]).
+    pub fn new_with_limits(limits: Limits) -> Engine {
+        let engine = Engine::new();
+        engine.set_limits(limits);
+        engine
+    }
+
+    /// Set the limits applied to every subsequent `eval`/`call` on this engine.
+    pub fn set_limits(&self, limits: Limits) {
+        self.rt.borrow_mut().limits = limits;
+    }
+
+    pub fn limits(&self) -> Limits {
+        self.rt.borrow().limits.clone()
     }
 
     /// Evaluate Ruby source in the engine's persistent top-level context.

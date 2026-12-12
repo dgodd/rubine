@@ -7,6 +7,7 @@ use crate::builtins;
 use crate::value::{
     new_class, Class, ExVal, Method, NativeFn, ObjObj, Value, Vis,
 };
+use crate::Limits;
 
 pub struct Runtime {
     pub classes: HashMap<String, Class>,
@@ -17,6 +18,7 @@ pub struct Runtime {
     pub globals: HashMap<String, Value>,
     pub current_exception: Option<ExVal>,
     pub test_results: Vec<TestOutcome>,
+    pub limits: Limits,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +50,7 @@ impl Runtime {
             globals: HashMap::new(),
             current_exception: None,
             test_results: Vec::new(),
+            limits: Limits::default(),
         };
         for c in [&object_class, &module_class, &class_class] {
             rt.classes.insert(c.borrow().name.clone(), c.clone());
@@ -108,6 +111,7 @@ impl Runtime {
         }
         rt.add_class("NameError", Some("StandardError"));
         rt.add_class("SyntaxError", Some("ScriptError"));
+        rt.add_class("TimeoutError", Some("RuntimeError"));
         rt.add_class("NoMethodError", Some("NameError"));
         rt.add_class("KeyError", Some("IndexError"));
         rt.add_class("FrozenError", Some("RuntimeError"));

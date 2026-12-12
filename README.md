@@ -67,11 +67,37 @@ Ruby exceptions come back as `RubyError { class, message, parse }`; parse errors
 `parse = true`. A non-Hash result from `run_function_hash` is reported as an error whose
 `class` is the returned value's Ruby type.
 
+### Running untrusted code
+
+An `Engine` is a persistent namespace: definitions, globals and any core-class
+redefinitions made by one program are visible to later `eval`/`call`s on the same engine.
+Use a **fresh `Engine` per program** for isolation (`Engine::new()` is cheap).
+
+To bound a single `eval`/`call`, configure [`Limits`]:
+
+```rust
+use rubine::{Engine, Limits};
+use std::time::Duration;
+
+let engine = Engine::new_with_limits(Limits {
+    max_steps: Some(1_000_000),          // evaluator steps (AST nodes executed)
+    timeout: Some(Duration::from_millis(500)), // wall-clock budget
+    max_depth: Some(1200),               // recursion depth (default 1200)
+});
+
+let err = engine.eval("while true; end").unwrap_err();
+assert_eq!(err.class, "TimeoutError");
+```
+
+Exceeding either budget raises a Ruby `TimeoutError` (a `RuntimeError` subclass), which a
+program may `rescue`. Limits are per `eval`/`call`. Note there is still no memory limit and
+no garbage collector (see Limitations).
+
 ### Stack usage
 
 The evaluator is recursive. The `rubine` binary runs on a 256 MB stack; embedders
 that execute untrusted or deeply recursive programs should create the `Engine` and call it
-on a thread with a large stack:
+on a thread with a large stack (as the bundled binary and test suite do):
 
 ```rust
 std::thread::Builder::new()

@@ -486,6 +486,7 @@ fn clone_kind(kind: &ProcKind) -> ProcKind {
 fn k_loop(interp: &mut Interp, _recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
     let p = need_block(interp, &b)?;
     loop {
+        interp.tick()?;
         match interp.invoke_block(&p, Vec::new()) {
             Ok(_) | Err(Flow::Next(_)) => continue,
             Err(Flow::Break(v)) => return Ok(v),

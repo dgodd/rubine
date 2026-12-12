@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::Instant;
 
 use crate::ast::*;
 use crate::runtime::{Runtime, TestOutcome, TestStatus};
@@ -45,6 +46,13 @@ pub struct Interp {
     /// Cached `->{}` procs keyed by (environment, literal) so that a lambda
     /// literal re-evaluated in the same environment yields the same object.
     lambda_cache: HashMap<(usize, usize), Value>,
+    /// Remaining evaluator steps for this call, when a budget is set.
+    steps_left: Option<u64>,
+    /// Wall-clock deadline for this call, when a timeout is set.
+    deadline: Option<Instant>,
+    /// Counts evaluator steps between clock checks.
+    clock: u32,
+    max_depth: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -55,6 +63,14 @@ struct VisScope {
 
 impl Interp {
     pub fn new(rt: Rc<RefCell<Runtime>>) -> Interp {
+        let (steps_left, deadline, max_depth) = {
+            let r = rt.borrow();
+            (
+                r.limits.max_steps,
+                r.limits.timeout.map(|t| Instant::now() + t),
+                r.limits.max_depth.unwrap_or(1200),
+            )
+        };
         Interp {
             rt,
             frames: Vec::new(),
@@ -63,7 +79,36 @@ impl Interp {
             dispatch_depth: 0,
             vis_stack: Vec::new(),
             lambda_cache: HashMap::new(),
+            steps_left,
+            deadline,
+            clock: 0,
+            max_depth,
         }
+    }
+
+    /// Account for one evaluator step, enforcing the configured budget.
+    #[inline]
+    pub fn tick(&mut self) -> Result<(), Flow> {
+        if let Some(left) = self.steps_left {
+            if left == 0 {
+                return Err(self.timeout_flow());
+            }
+            self.steps_left = Some(left - 1);
+        }
+        if self.deadline.is_some() {
+            self.clock += 1;
+            if self.clock >= 2048 {
+                self.clock = 0;
+                if Instant::now() >= self.deadline.unwrap() {
+                    return Err(self.timeout_flow());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn timeout_flow(&mut self) -> Flow {
+        self.raise_exc("TimeoutError", "execution expired")
     }
 
     pub fn run_program(&mut self, nodes: &[Node]) -> RtResult {
@@ -213,9 +258,13 @@ impl Interp {
 
     pub fn eval(&mut self, node: &Node, env: &Rc<Env>) -> RtResult {
         self.depth += 1;
-        if self.depth > 1200 {
+        if self.depth > self.max_depth {
             self.depth -= 1;
             return Err(self.raise_exc("SystemStackError", "stack level too deep"));
+        }
+        if let Err(f) = self.tick() {
+            self.depth -= 1;
+            return Err(f);
         }
         let result = self.eval_inner(node, env);
         self.depth -= 1;
@@ -736,6 +785,7 @@ impl Interp {
         env: &Rc<Env>,
     ) -> RtResult {
         loop {
+            self.tick()?;
             let c = self.eval(cond, env)?.truthy();
             if c == until {
                 break;
@@ -759,6 +809,7 @@ impl Interp {
         let it = self.eval(iter, env)?;
         let entries = self.each_entries(&it)?;
         for e in entries {
+            self.tick()?;
             let values: Vec<Value> = match &e {
                 Value::Array(a) => a.borrow().elems.clone(),
                 other => vec![other.clone()],
