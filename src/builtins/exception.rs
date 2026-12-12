@@ -30,7 +30,12 @@ pub fn install(rt: &mut Runtime) {
     defs(rt, "NameError", &[("name", ex_name)]);
 }
 
-fn ex_s_exception(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn ex_s_exception(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let class = match &recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("exception class/object expected")),
@@ -50,7 +55,12 @@ fn ex_of(interp: &mut Interp, v: &Value) -> Result<Value, crate::interp::Flow> {
     }
 }
 
-fn ex_message(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn ex_message(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let v = ex_of(_interp, &recv)?;
     if let Value::Ex(e) = v {
         let e = e.borrow();
@@ -65,11 +75,21 @@ fn ex_message(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<P
     }
 }
 
-fn ex_inspect(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn ex_inspect(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::string(interp.inspect_value(&recv)?))
 }
 
-fn ex_full_message(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn ex_full_message(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let v = ex_of(_interp, &recv)?;
     if let Value::Ex(e) = v {
         let e = e.borrow();
@@ -84,30 +104,50 @@ fn ex_full_message(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option
     }
 }
 
-fn ex_backtrace(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn ex_backtrace(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     match &recv {
         Value::Ex(e) => Ok(Value::array(
-            e.borrow().backtrace.iter().cloned().map(Value::string).collect(),
+            e.borrow()
+                .backtrace
+                .iter()
+                .cloned()
+                .map(Value::string)
+                .collect(),
         )),
         _ => Ok(Value::array(Vec::new())),
     }
 }
 
-fn ex_set_backtrace(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    if let Value::Ex(e) = &recv {
-        if let Some(Value::Array(a)) = args.first() {
-            let elems = a.borrow().elems.clone();
-            let mut bt = Vec::with_capacity(elems.len());
-            for v in &elems {
-                bt.push(interp.to_s_value(v)?);
-            }
-            e.borrow_mut().backtrace = bt;
+fn ex_set_backtrace(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
+    if let Value::Ex(e) = &recv
+        && let Some(Value::Array(a)) = args.first()
+    {
+        let elems = a.borrow().elems.clone();
+        let mut bt = Vec::with_capacity(elems.len());
+        for v in &elems {
+            bt.push(interp.to_s_value(v)?);
         }
+        e.borrow_mut().backtrace = bt;
     }
     Ok(Value::Nil)
 }
 
-fn ex_exception(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn ex_exception(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let v = ex_of(interp, &recv)?;
     if args.is_empty() {
         return Ok(v);
@@ -128,7 +168,12 @@ fn ex_exception(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<R
     }
 }
 
-fn ex_cause(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn ex_cause(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     match &recv {
         Value::Ex(e) => Ok(match &e.borrow().cause {
             Some(c) => Value::Ex(c.clone()),
@@ -138,15 +183,20 @@ fn ex_cause(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<Pro
     }
 }
 
-fn ex_initialize(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    if let Value::Ex(e) = &recv {
-        if let Some(v) = args.first() {
-            let msg = match v {
-                Value::Str(s) => s.borrow().s.clone(),
-                other => interp.to_s_value(other)?,
-            };
-            e.borrow_mut().message = msg;
-        }
+fn ex_initialize(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
+    if let Value::Ex(e) = &recv
+        && let Some(v) = args.first()
+    {
+        let msg = match v {
+            Value::Str(s) => s.borrow().s.clone(),
+            other => interp.to_s_value(other)?,
+        };
+        e.borrow_mut().message = msg;
     }
     Ok(Value::Nil)
 }

@@ -46,16 +46,25 @@ fn main() {
         let engine = Engine::new();
         let iters = 20_000usize;
         for i in 0..1000 {
-            std::hint::black_box(engine.run_function_hash(work, "transform", input(i)).unwrap());
+            std::hint::black_box(
+                engine
+                    .run_function_hash(work, "transform", input(i))
+                    .unwrap(),
+            );
         }
         let start = Instant::now();
         let mut acc = 0i64;
         for i in 0..iters {
-            let out = engine.run_function_hash(work, "transform", input(i as i64)).unwrap();
+            let out = engine
+                .run_function_hash(work, "transform", input(i as i64))
+                .unwrap();
             acc += out["sum"].as_i64().unwrap();
         }
         let d = start.elapsed();
-        println!("run_function_hash (parse+eval+call+convert): {}", per_call(d, iters));
+        println!(
+            "run_function_hash (parse+eval+call+convert): {}",
+            per_call(d, iters)
+        );
         std::hint::black_box(acc);
     }
 
@@ -74,7 +83,10 @@ fn main() {
             acc += hash_sum(&out);
         }
         let d = start.elapsed();
-        println!("call_with_hash (map in + call + convert):   {}", per_call(d, iters));
+        println!(
+            "call_with_hash (map in + call + convert):   {}",
+            per_call(d, iters)
+        );
         std::hint::black_box(acc);
     }
 
@@ -98,7 +110,10 @@ fn main() {
             acc += hash_sum(&v);
         }
         let d = start.elapsed();
-        println!("call (Rc-shared arg, no conversion):         {}", per_call(d, iters));
+        println!(
+            "call (Rc-shared arg, no conversion):         {}",
+            per_call(d, iters)
+        );
         std::hint::black_box(acc);
     }
 
@@ -116,7 +131,10 @@ fn main() {
             std::hint::black_box(engine.call("noop", vec![arg.clone()]).unwrap());
         }
         let d = start.elapsed();
-        println!("call of `def noop(i) i end`:                 {}", per_call(d, iters));
+        println!(
+            "call of `def noop(i) i end`:                 {}",
+            per_call(d, iters)
+        );
     }
 
     // 4b. No-argument call returning nil: closest to raw boundary cost.
@@ -132,7 +150,10 @@ fn main() {
             std::hint::black_box(engine.call("nilfun", vec![]).unwrap());
         }
         let d = start.elapsed();
-        println!("call of `def nilfun; nil end`:               {}", per_call(d, iters));
+        println!(
+            "call of `def nilfun; nil end`:               {}",
+            per_call(d, iters)
+        );
     }
 
     // 5. Cost of a fresh engine (runtime construction).
@@ -143,7 +164,10 @@ fn main() {
             std::hint::black_box(Engine::new());
         }
         let d = start.elapsed();
-        println!("Engine::new():                               {}", per_call(d, iters));
+        println!(
+            "Engine::new():                               {}",
+            per_call(d, iters)
+        );
     }
 
     // 6. Cost of parsing+eval only (no call).
@@ -155,7 +179,10 @@ fn main() {
             std::hint::black_box(engine.eval(work).unwrap());
         }
         let d = start.elapsed();
-        println!("eval(source) (parse + define):               {}", per_call(d, iters));
+        println!(
+            "eval(source) (parse + define):               {}",
+            per_call(d, iters)
+        );
     }
 
     // 7. Pure Ruby loop throughput for context: 1000 iterations per call.

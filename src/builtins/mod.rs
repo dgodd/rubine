@@ -84,11 +84,7 @@ pub fn need_block(interp: &mut Interp, b: &Option<Rc<ProcObj>>) -> Result<Rc<Pro
     }
 }
 
-pub fn call_block(
-    interp: &mut Interp,
-    b: &Option<Rc<ProcObj>>,
-    args: Vec<Value>,
-) -> RtResult {
+pub fn call_block(interp: &mut Interp, b: &Option<Rc<ProcObj>>, args: Vec<Value>) -> RtResult {
     let p = need_block(interp, b)?;
     interp.invoke_block(&p, args)
 }
@@ -98,11 +94,7 @@ pub fn each_entries(interp: &mut Interp, recv: &Value) -> Result<Vec<Value>, Flo
 }
 
 /// Map over an enumerable, handling `break`/`next` like Ruby.
-pub fn enum_map(
-    interp: &mut Interp,
-    recv: &Value,
-    block: &Option<Rc<ProcObj>>,
-) -> RtResult {
+pub fn enum_map(interp: &mut Interp, recv: &Value, block: &Option<Rc<ProcObj>>) -> RtResult {
     let p = need_block(interp, block)?;
     let entries = each_entries(interp, recv)?;
     let mut out = Vec::with_capacity(entries.len());
@@ -140,11 +132,7 @@ pub fn enum_select(
     Ok(Value::array(out))
 }
 
-pub fn enum_find(
-    interp: &mut Interp,
-    recv: &Value,
-    block: &Option<Rc<ProcObj>>,
-) -> RtResult {
+pub fn enum_find(interp: &mut Interp, recv: &Value, block: &Option<Rc<ProcObj>>) -> RtResult {
     let p = need_block(interp, block)?;
     let entries = each_entries(interp, recv)?;
     for e in entries {
@@ -323,10 +311,19 @@ pub fn is_frozen(v: &Value) -> bool {
 }
 
 pub fn check_writable(interp: &mut Interp, v: &Value) -> Result<(), Flow> {
-    if is_frozen(v) && !matches!(v, Value::Nil | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Symbol(_)) {
+    if is_frozen(v)
+        && !matches!(
+            v,
+            Value::Nil | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Symbol(_)
+        )
+    {
         return Err(interp.raise_exc(
             "FrozenError",
-            format!("can't modify frozen {}: {}", v.type_name(), interp.describe(v)),
+            format!(
+                "can't modify frozen {}: {}",
+                v.type_name(),
+                interp.describe(v)
+            ),
         ));
     }
     Ok(())

@@ -227,7 +227,10 @@ fn build_match_data(
         match name {
             Some(n) => {
                 names.push(Value::string(*n));
-                named.push((Value::string(*n), values.get(group).cloned().unwrap_or(Value::Nil)));
+                named.push((
+                    Value::string(*n),
+                    values.get(group).cloned().unwrap_or(Value::Nil),
+                ));
             }
             None => names.push(Value::Nil),
         }
@@ -305,7 +308,12 @@ fn clear_match(interp: &mut Interp) {
 
 // ----- Regexp -------------------------------------------------------------
 
-fn re_s_new(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn re_s_new(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let class = match &recv {
         Value::Class(c) => Some(c.clone()),
         _ => None,
@@ -328,7 +336,12 @@ fn re_s_new(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
     make(interp, source, options, class)
 }
 
-fn re_s_escape(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn re_s_escape(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = interp.expect_str(&arg(&args, 0))?;
     Ok(Value::string(regex::escape(&s)))
 }
@@ -358,12 +371,22 @@ fn re_s_last_match(
     }
 }
 
-fn re_source(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn re_source(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let (source, _) = parts(interp, &recv)?;
     Ok(Value::string(source))
 }
 
-fn re_options(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn re_options(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let (_, options) = parts(interp, &recv)?;
     Ok(Value::Int(options))
 }
@@ -403,7 +426,12 @@ fn re_hash(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcO
     Ok(Value::Int((h & 0x3fff_ffff) as i64))
 }
 
-fn re_casefold(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn re_casefold(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let (_, options) = parts(interp, &recv)?;
     Ok(Value::Bool(options & IGNORECASE != 0))
 }
@@ -417,7 +445,12 @@ fn re_names(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<Proc
     ))
 }
 
-fn re_match(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn re_match(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let text = interp.expect_str(&arg(&args, 0))?;
     let re = compiled(interp, &recv)?;
     let pos = match args.get(1) {
@@ -440,13 +473,23 @@ fn re_match(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
     }
 }
 
-fn re_match_p(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn re_match_p(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let text = interp.expect_str(&arg(&args, 0))?;
     let re = compiled(interp, &recv)?;
     Ok(Value::Bool(re.is_match(&text)))
 }
 
-fn re_match_index(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn re_match_index(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let text = interp.expect_str(&arg(&args, 0))?;
     let re = compiled(interp, &recv)?;
     let found = re
@@ -505,11 +548,7 @@ fn group_index(v: &Value, key: &Value) -> Option<usize> {
             } else {
                 *i
             };
-            if n >= 0 {
-                Some(n as usize)
-            } else {
-                None
-            }
+            if n >= 0 { Some(n as usize) } else { None }
         }
         Value::Str(s) => name_index(v, &s.borrow().s),
         Value::Symbol(s) => name_index(v, s),
@@ -538,7 +577,12 @@ fn md_at(interp: &mut Interp, md: &Value, n: i64) -> RtResult {
     })
 }
 
-fn md_index(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn md_index(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let key = arg(&args, 0);
     if let Some(i) = group_index(&recv, &key) {
         return Ok(md_array(&recv, "@captures")
@@ -551,12 +595,19 @@ fn md_index(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
             let name = s.borrow().s.clone();
             Err(interp.raise_exc("IndexError", format!("undefined group name {name}")))
         }
-        Value::Symbol(s) => Err(interp.raise_exc("IndexError", format!("undefined group name {s}"))),
+        Value::Symbol(s) => {
+            Err(interp.raise_exc("IndexError", format!("undefined group name {s}")))
+        }
         _ => Err(interp.type_error("bad MatchData index")),
     }
 }
 
-fn md_captures(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn md_captures(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::array(
         md_array(&recv, "@captures").into_iter().skip(1).collect(),
     ))
@@ -570,7 +621,12 @@ fn md_size(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<Proc
     Ok(Value::Int(md_array(&recv, "@captures").len() as i64))
 }
 
-fn md_begin(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn md_begin(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let key = arg(&args, 0);
     Ok(match group_index(&recv, &key) {
         Some(i) => md_array(&recv, "@begin")
@@ -592,7 +648,12 @@ fn md_end(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Proc
     })
 }
 
-fn md_pre_match(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn md_pre_match(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let text = md_text(&recv);
     let start = match md_array(&recv, "@begin").first() {
         Some(Value::Int(n)) if *n >= 0 => *n as usize,
@@ -601,7 +662,12 @@ fn md_pre_match(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc
     Ok(Value::string(text.get(..start).unwrap_or("").to_string()))
 }
 
-fn md_post_match(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn md_post_match(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let text = md_text(&recv);
     let end = match md_array(&recv, "@end").first() {
         Some(Value::Int(n)) if *n >= 0 => *n as usize,
@@ -620,18 +686,38 @@ fn md_text(v: &Value) -> String {
     }
 }
 
-fn md_string(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn md_string(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::string(md_text(&recv)))
 }
 
-fn md_regexp(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn md_regexp(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(match md_ivars(&recv) {
-        Some(o) => o.borrow().ivars.get("@regexp").cloned().unwrap_or(Value::Nil),
+        Some(o) => o
+            .borrow()
+            .ivars
+            .get("@regexp")
+            .cloned()
+            .unwrap_or(Value::Nil),
         None => Value::Nil,
     })
 }
 
-fn md_names(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn md_names(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::array(
         md_array(&recv, "@names")
             .into_iter()
@@ -640,7 +726,12 @@ fn md_names(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<Pro
     ))
 }
 
-fn md_named_captures(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn md_named_captures(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(match md_ivars(&recv) {
         Some(o) => o
             .borrow()
@@ -666,17 +757,32 @@ fn regexp_arg(interp: &mut Interp, args: &[Value]) -> Result<Value, Flow> {
     }
 }
 
-fn str_match(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn str_match(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let pat = regexp_arg(interp, &args)?;
     re_match(interp, pat, vec![recv], None)
 }
 
-fn str_match_p(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn str_match_p(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let pat = regexp_arg(interp, &args)?;
     re_match_p(interp, pat, vec![recv], None)
 }
 
-fn str_match_index(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn str_match_index(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if !is_regexp(interp, &arg(&args, 0)) {
         // Preserve the builtin String behaviour for non-Regexp arguments.
         return super::string::s_match(interp, recv, args, None);
@@ -685,7 +791,12 @@ fn str_match_index(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Optio
     re_match_index(interp, pat, vec![recv], None)
 }
 
-fn str_scan(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn str_scan(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let text = interp.expect_str(&recv)?;
     let pat = arg(&args, 0);
     if is_regexp(interp, &pat) {
@@ -733,10 +844,7 @@ fn str_scan(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
     Ok(Value::array(out))
 }
 
-fn expand_replacement(
-    caps: &Captures,
-    template: &str,
-) -> String {
+fn expand_replacement(caps: &Captures, template: &str) -> String {
     let mut out = String::new();
     let mut chars = template.chars().peekable();
     while let Some(c) = chars.next() {
@@ -861,20 +969,45 @@ fn regexp_sub_impl(
     }
 }
 
-fn str_sub(interp: &mut Interp, recv: Value, args: Vec<Value>, block: Option<Rc<ProcObj>>) -> RtResult {
+fn str_sub(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    block: Option<Rc<ProcObj>>,
+) -> RtResult {
     regexp_sub_impl(interp, recv, args, block, false, false)
 }
-fn str_sub_bang(interp: &mut Interp, recv: Value, args: Vec<Value>, block: Option<Rc<ProcObj>>) -> RtResult {
+fn str_sub_bang(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    block: Option<Rc<ProcObj>>,
+) -> RtResult {
     regexp_sub_impl(interp, recv, args, block, false, true)
 }
-fn str_gsub(interp: &mut Interp, recv: Value, args: Vec<Value>, block: Option<Rc<ProcObj>>) -> RtResult {
+fn str_gsub(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    block: Option<Rc<ProcObj>>,
+) -> RtResult {
     regexp_sub_impl(interp, recv, args, block, true, false)
 }
-fn str_gsub_bang(interp: &mut Interp, recv: Value, args: Vec<Value>, block: Option<Rc<ProcObj>>) -> RtResult {
+fn str_gsub_bang(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    block: Option<Rc<ProcObj>>,
+) -> RtResult {
     regexp_sub_impl(interp, recv, args, block, true, true)
 }
 
-fn str_split(interp: &mut Interp, recv: Value, args: Vec<Value>, block: Option<Rc<ProcObj>>) -> RtResult {
+fn str_split(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    block: Option<Rc<ProcObj>>,
+) -> RtResult {
     if !is_regexp(interp, &arg(&args, 0)) {
         return super::string::s_split(interp, recv, args, block);
     }

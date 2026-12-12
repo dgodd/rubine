@@ -84,7 +84,12 @@ pub fn install(rt: &mut Runtime) {
         .insert("[]".to_string(), Method::Native(h_s_create));
 }
 
-fn h_s_create(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_s_create(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let h = Rc::new(RefCell::new(HashObj {
         entries: Vec::new(),
         default: None,
@@ -148,7 +153,12 @@ fn h_dup(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj
     }))))
 }
 
-fn h_default_proc(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_default_proc(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(match &recv {
         Value::Hash(h) => match &h.borrow().default_proc {
             Some(p) => Value::Proc(p.clone()),
@@ -158,7 +168,12 @@ fn h_default_proc(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<
     })
 }
 
-fn h_compare_by_identity(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_compare_by_identity(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let h = hash(interp, &recv)?;
     let (frozen, already) = {
         let hb = h.borrow();
@@ -171,14 +186,24 @@ fn h_compare_by_identity(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: O
     Ok(recv)
 }
 
-fn h_compare_by_identity_p(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_compare_by_identity_p(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(match &recv {
         Value::Hash(h) => h.borrow().compare_by_identity,
         _ => false,
     }))
 }
 
-fn h_replace(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_replace(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let src = hash(interp, &arg(&args, 0))?;
     let (entries, default, default_proc, cbi) = {
@@ -207,7 +232,12 @@ fn h_frozen(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<Proc
     Ok(Value::Bool(hash(interp, &recv)?.borrow().frozen))
 }
 
-fn h_index(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_index(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let h = hash(interp, &recv)?;
     let key = arg(&args, 0);
     if let Some(v) = interp.hash_get(&h, &key)? {
@@ -221,7 +251,12 @@ fn h_index(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
     // honored. The builtin `default` answers the stored default value.
     interp.send(recv.clone(), "default", vec![key], None)
 }
-fn h_index_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_index_set(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let h = hash(interp, &recv)?;
     let key = arg(&args, 0);
@@ -244,7 +279,12 @@ fn h_fetch(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<Proc
     let desc = interp.inspect_value(&key)?;
     Err(interp.raise_exc("KeyError", format!("key not found: {desc}")))
 }
-fn h_fetch_values(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_fetch_values(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let h = hash(interp, &recv)?;
     let mut out = Vec::new();
     for key in args {
@@ -262,7 +302,12 @@ fn h_fetch_values(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<
     }
     Ok(Value::array(out))
 }
-fn h_default(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_default(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if args.len() > 1 {
         return Err(interp.argument_error(format!(
             "wrong number of arguments (given {}, expected 0..1)",
@@ -274,20 +319,30 @@ fn h_default(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<P
         let hb = h.borrow();
         (hb.default.clone(), hb.default_proc.clone())
     };
-    if let Some(p) = default_proc {
-        if let Some(key) = args.first().cloned() {
-            return interp.invoke_proc(&p, vec![recv.clone(), key], None);
-        }
+    if let Some(p) = default_proc
+        && let Some(key) = args.first().cloned()
+    {
+        return interp.invoke_proc(&p, vec![recv.clone(), key], None);
     }
     Ok(default.unwrap_or(Value::Nil))
 }
-fn h_default_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_default_set(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let v = arg(&args, 0);
     hash(interp, &recv)?.borrow_mut().default = Some(v.clone());
     Ok(v)
 }
-fn h_delete(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_delete(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if args.len() != 1 {
         return Err(interp.argument_error(format!(
             "wrong number of arguments (given {}, expected 1)",
@@ -305,7 +360,12 @@ fn h_delete(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<Pro
         },
     }
 }
-fn h_delete_if(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_delete_if(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let p = need_block(interp, &b)?;
     let h = hash(interp, &recv)?;
@@ -322,7 +382,12 @@ fn h_delete_if(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<Pr
     h.borrow_mut().entries = keep;
     Ok(recv)
 }
-fn h_reject_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_reject_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let p = need_block(interp, &b)?;
     let h = hash(interp, &recv)?;
@@ -345,7 +410,12 @@ fn h_reject_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<
     h.borrow_mut().entries = keep;
     Ok(recv)
 }
-fn h_select_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_select_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let p = need_block(interp, &b)?;
     let h = hash(interp, &recv)?;
@@ -385,11 +455,21 @@ fn h_clear(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcO
     hash(interp, &recv)?.borrow_mut().entries.clear();
     Ok(recv)
 }
-fn h_key_p(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_key_p(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let h = hash(interp, &recv)?;
     Ok(Value::Bool(interp.hash_get(&h, &arg(&args, 0))?.is_some()))
 }
-fn h_value_p(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_value_p(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let needle = arg(&args, 0);
     // The receiver of `==` is the value the caller specified.
     for (_, v) in entries(interp, &recv)? {
@@ -401,15 +481,26 @@ fn h_value_p(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<P
 }
 fn h_keys(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     Ok(Value::array(
-        entries(interp, &recv)?.into_iter().map(|(k, _)| k).collect(),
+        entries(interp, &recv)?
+            .into_iter()
+            .map(|(k, _)| k)
+            .collect(),
     ))
 }
 fn h_values(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     Ok(Value::array(
-        entries(interp, &recv)?.into_iter().map(|(_, v)| v).collect(),
+        entries(interp, &recv)?
+            .into_iter()
+            .map(|(_, v)| v)
+            .collect(),
     ))
 }
-fn h_values_at(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_values_at(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let h = hash(interp, &recv)?;
     let mut out = Vec::new();
     for k in args {
@@ -418,10 +509,14 @@ fn h_values_at(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
     Ok(Value::array(out))
 }
 fn h_length(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    Ok(Value::Int(hash(interp, &recv)?.borrow().entries.len() as i64))
+    Ok(Value::Int(
+        hash(interp, &recv)?.borrow().entries.len() as i64
+    ))
 }
 fn h_empty(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    Ok(Value::Bool(hash(interp, &recv)?.borrow().entries.is_empty()))
+    Ok(Value::Bool(
+        hash(interp, &recv)?.borrow().entries.is_empty(),
+    ))
 }
 fn h_each(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
     let entries = entries(interp, &recv)?;
@@ -433,7 +528,7 @@ fn h_each(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj
                     .into_iter()
                     .map(|(k, v)| Value::array(vec![k, v]))
                     .collect(),
-            ))
+            ));
         }
     };
     for (k, v) in entries {
@@ -445,7 +540,12 @@ fn h_each(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj
     }
     Ok(recv)
 }
-fn h_each_key(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_each_key(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     for (k, _) in entries(interp, &recv)? {
         match interp.invoke_block(&p, vec![k]) {
@@ -456,7 +556,12 @@ fn h_each_key(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<Pro
     }
     Ok(recv)
 }
-fn h_each_value(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_each_value(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     for (_, v) in entries(interp, &recv)? {
         match interp.invoke_block(&p, vec![v]) {
@@ -543,7 +648,12 @@ fn h_merge(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<Proc
     merge_into(interp, &h, args, b)?;
     Ok(Value::Hash(h))
 }
-fn h_merge_bang(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_merge_bang(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let h = hash(interp, &recv)?;
     merge_into(interp, &h, args, b)?;
@@ -618,7 +728,12 @@ fn h_dig(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcO
     }
     Ok(cur)
 }
-fn h_transform_values(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_transform_values(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     let h = Rc::new(RefCell::new(HashObj {
         entries: Vec::new(),
@@ -636,7 +751,12 @@ fn h_transform_values(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Optio
     }
     Ok(Value::Hash(h))
 }
-fn h_transform_values_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_transform_values_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let p = need_block(interp, &b)?;
     let h = hash(interp, &recv)?;
@@ -649,7 +769,12 @@ fn h_transform_values_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: 
     h.borrow_mut().entries = out;
     Ok(recv)
 }
-fn h_transform_keys(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_transform_keys(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     let h = Rc::new(RefCell::new(HashObj {
         entries: Vec::new(),
@@ -667,7 +792,12 @@ fn h_transform_keys(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<
     }
     Ok(Value::Hash(h))
 }
-fn h_transform_keys_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_transform_keys_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let p = need_block(interp, &b)?;
     let old = entries(interp, &recv)?;
@@ -679,7 +809,12 @@ fn h_transform_keys_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Op
     }
     Ok(recv)
 }
-fn h_assoc(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_assoc(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let key = arg(&args, 0);
     let h = hash(interp, &recv)?;
     let snapshot = h.borrow().entries.clone();
@@ -693,7 +828,12 @@ fn h_assoc(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
     }
     Ok(Value::Nil)
 }
-fn h_rassoc(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_rassoc(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let needle = arg(&args, 0);
     let h = hash(interp, &recv)?;
     let snapshot = h.borrow().entries.clone();
@@ -718,9 +858,7 @@ fn guard_hash_entry(
 ) -> Result<(), Flow> {
     let ok = {
         let hb = h.borrow();
-        hb.entries.len() == len
-            && i < hb.entries.len()
-            && Value::identity_eq(&hb.entries[i].0, key)
+        hb.entries.len() == len && i < hb.entries.len() && Value::identity_eq(&hb.entries[i].0, key)
     };
     if ok {
         Ok(())
@@ -728,7 +866,12 @@ fn guard_hash_entry(
         Err(interp.raise_exc("RuntimeError", "hash modified during iteration"))
     }
 }
-fn h_flatten(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_flatten(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let depth = opt_int(interp, &args, 0, 1)?;
     let mut out = Vec::new();
     for (k, v) in entries(interp, &recv)? {
@@ -745,14 +888,24 @@ fn h_flatten(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<P
     }
     Ok(Value::array(out))
 }
-fn h_compact(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_compact(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let out = entries(interp, &recv)?
         .into_iter()
         .filter(|(_, v)| !v.is_nil())
         .collect();
     Ok(Value::hash(out))
 }
-fn h_compact_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_compact_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let h = hash(interp, &recv)?;
     let old = h.borrow().entries.clone();
@@ -772,7 +925,12 @@ fn h_shift(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcO
     let (k, v) = h.borrow_mut().entries.remove(0);
     Ok(Value::array(vec![k, v]))
 }
-fn h_inspect(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn h_inspect(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let h = hash(interp, &recv)?;
     let all = h.borrow().entries.clone();
     let mut seen = vec![Rc::as_ptr(&h) as usize];
@@ -842,17 +1000,12 @@ fn h_eql(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcO
     h_eq_impl(interp, recv, args, true)
 }
 
-fn h_eq_impl(
-    interp: &mut Interp,
-    recv: Value,
-    args: Vec<Value>,
-    use_eql: bool,
-) -> RtResult {
+fn h_eq_impl(interp: &mut Interp, recv: Value, args: Vec<Value>, use_eql: bool) -> RtResult {
     let other = arg(&args, 0);
-    if let (Value::Hash(a), Value::Hash(b)) = (&recv, &other) {
-        if Rc::ptr_eq(a, b) {
-            return Ok(Value::Bool(true));
-        }
+    if let (Value::Hash(a), Value::Hash(b)) = (&recv, &other)
+        && Rc::ptr_eq(a, b)
+    {
+        return Ok(Value::Bool(true));
     }
     let (a, b) = match (&recv, &other) {
         (Value::Hash(a), Value::Hash(b)) => (a.clone(), b.clone()),

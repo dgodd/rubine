@@ -3,9 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use super::{
-    arg, check_writable, defs, int, need_block, opt_int, sort_values,
-};
+use super::{arg, check_writable, defs, int, need_block, opt_int, sort_values};
 use crate::interp::{Flow, Interp};
 use crate::runtime::Runtime;
 use crate::value::{ArrayObj, Method, ProcObj, RtResult, Value};
@@ -109,7 +107,12 @@ pub fn install(rt: &mut Runtime) {
         .insert("[]".to_string(), Method::Native(a_s_create));
 }
 
-fn a_s_create(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_s_create(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let class = match &recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("Array.[] called on non-class")),
@@ -182,20 +185,35 @@ fn a_dup(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcOb
         _ => Ok(recv),
     }
 }
-fn a_freeze(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_freeze(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if let Value::Array(a) = &recv {
         a.borrow_mut().frozen = true;
     }
     Ok(recv)
 }
-fn a_frozen(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_frozen(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(match &recv {
         Value::Array(a) => a.borrow().frozen,
         _ => false,
     }))
 }
 
-fn a_index(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_index(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if args.is_empty() || args.len() > 2 {
         return Err(interp.argument_error(format!(
             "wrong number of arguments (given {}, expected 1..2)",
@@ -246,12 +264,20 @@ fn a_index(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
     }
 }
 
-fn range_bounds(interp: &mut Interp, len: usize, r: &crate::value::RangeObj) -> Result<(usize, usize), Flow> {
+fn range_bounds(
+    interp: &mut Interp,
+    len: usize,
+    r: &crate::value::RangeObj,
+) -> Result<(usize, usize), Flow> {
     let b = match &r.begin {
         Value::Nil => 0,
         v => interp.expect_int(v)?,
     };
-    let start = if b < 0 { (len as i64).saturating_add(b) } else { b };
+    let start = if b < 0 {
+        (len as i64).saturating_add(b)
+    } else {
+        b
+    };
     let endv = match &r.end {
         Value::Nil => len as i64,
         v => interp.expect_int(v)?,
@@ -303,7 +329,12 @@ fn a_fetch(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<Proc
     ))
 }
 
-fn a_fetch_values(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_fetch_values(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let e = elems(interp, &recv)?;
     let mut out = Vec::new();
     for a in &args {
@@ -313,16 +344,20 @@ fn a_fetch_values(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<
         } else if let Some(p) = &b {
             out.push(interp.invoke_block(p, vec![Value::Int(i)])?);
         } else {
-            return Err(interp.raise_exc(
-                "IndexError",
-                format!("index {i} outside of array bounds"),
-            ));
+            return Err(
+                interp.raise_exc("IndexError", format!("index {i} outside of array bounds"))
+            );
         }
     }
     Ok(Value::array(out))
 }
 
-fn a_values_at(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_values_at(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let e = elems(interp, &recv)?;
     let mut out = Vec::new();
     for a in &args {
@@ -344,7 +379,12 @@ fn a_values_at(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
     Ok(Value::array(out))
 }
 
-fn a_first(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_first(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if args.len() > 1 {
         return Err(interp.argument_error(format!(
             "wrong number of arguments (given {}, expected 0..1)",
@@ -379,7 +419,12 @@ fn a_last(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Proc
     let start = e.len().saturating_sub(n as usize);
     Ok(Value::array(e[start..].to_vec()))
 }
-fn a_initialize(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_initialize(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let a = arr(interp, &recv)?;
     let elems: Vec<Value> = if args.is_empty() {
@@ -414,7 +459,12 @@ fn a_initialize(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc
     Ok(recv)
 }
 
-fn a_initialize_copy(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_initialize_copy(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let other = arr(interp, &arg(&args, 0))?;
     let elems = other.borrow().elems.clone();
@@ -481,7 +531,12 @@ fn a_push(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Proc
     a.borrow_mut().elems.extend(args);
     Ok(recv)
 }
-fn a_push_one(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_push_one(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let a = arr(interp, &recv)?;
     let new_len = a.borrow().elems.len().saturating_add(1);
@@ -504,7 +559,12 @@ fn a_pop(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcO
     let out = e.elems.split_off(start);
     Ok(Value::array(out))
 }
-fn a_shift(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_shift(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let a = arr(interp, &recv)?;
     if args.is_empty() {
@@ -522,7 +582,12 @@ fn a_shift(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
     let out: Vec<Value> = a.borrow_mut().elems.drain(..take).collect();
     Ok(Value::array(out))
 }
-fn a_unshift(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_unshift(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let a = arr(interp, &recv)?;
     let new_len = a.borrow().elems.len().saturating_add(args.len());
@@ -533,7 +598,12 @@ fn a_unshift(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<P
     }
     Ok(recv)
 }
-fn a_insert(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_insert(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let a = arr(interp, &recv)?;
     let idx = int(interp, &args, 0)?;
@@ -558,7 +628,12 @@ fn a_insert(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
     Ok(recv)
 }
 
-fn a_index_of(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_index_of(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let e = elems(interp, &recv)?;
     if let Some(p) = b {
         for (i, v) in e.iter().enumerate() {
@@ -576,7 +651,12 @@ fn a_index_of(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<P
     }
     Ok(Value::Nil)
 }
-fn a_rindex(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_rindex(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let e = elems(interp, &recv)?;
     if let Some(p) = b {
         for i in (0..e.len()).rev() {
@@ -697,18 +777,33 @@ fn a_join(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Proc
     Ok(Value::string(out))
 }
 
-fn a_reverse(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_reverse(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let mut e = elems(interp, &recv)?;
     e.reverse();
     Ok(Value::array(e))
 }
-fn a_reverse_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_reverse_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let a = arr(interp, &recv)?;
     a.borrow_mut().elems.reverse();
     Ok(recv)
 }
-fn a_replace(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_replace(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let a = arr(interp, &recv)?;
     let other = arr(interp, &arg(&args, 0))?;
@@ -720,14 +815,24 @@ fn a_sort(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj
     let e = elems(interp, &recv)?;
     Ok(Value::array(sort_values(interp, e, b)?))
 }
-fn a_sort_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_sort_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let e = elems(interp, &recv)?;
     let sorted = sort_values(interp, e, b)?;
     arr(interp, &recv)?.borrow_mut().elems = sorted;
     Ok(recv)
 }
-fn a_sort_by_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_sort_by_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let p = need_block(interp, &b)?;
     let e = elems(interp, &recv)?;
@@ -753,7 +858,12 @@ fn a_sort_by_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc
     Ok(recv)
 }
 
-fn a_concat(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_concat(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let a = arr(interp, &recv)?;
     for x in args {
@@ -773,7 +883,12 @@ fn a_plus(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Proc
     e.extend(more);
     Ok(Value::array(e))
 }
-fn a_minus(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_minus(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let e = elems(interp, &recv)?;
     let other = arr(interp, &arg(&args, 0))?;
     let rhs = other.borrow().elems.clone();
@@ -792,7 +907,12 @@ fn a_minus(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
     }
     Ok(Value::array(out))
 }
-fn a_times(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_times(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let e = elems(interp, &recv)?;
     match arg(&args, 0) {
         Value::Str(_) => a_join(interp, recv.clone(), vec![arg(&args, 0)], None),
@@ -814,7 +934,12 @@ fn a_times(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
         }
     }
 }
-fn a_intersection(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_intersection(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let e = elems(interp, &recv)?;
     let other = arr(interp, &arg(&args, 0))?;
     let rhs = other.borrow().elems.clone();
@@ -842,7 +967,12 @@ fn a_intersection(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option
     }
     Ok(Value::array(out))
 }
-fn a_union(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_union(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let mut out = elems(interp, &recv)?;
     for a in &args {
         let other = arr(interp, a)?;
@@ -902,13 +1032,23 @@ fn flatten_all(interp: &mut Interp, e: Vec<Value>, depth: i64) -> Result<Vec<Val
     }
     Ok(out)
 }
-fn a_flatten(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_flatten(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let e = elems(interp, &recv)?;
     let depth = opt_int(interp, &args, 0, -1)?;
     let depth = if depth < 0 { i64::MAX / 2 } else { depth };
     Ok(Value::array(flatten_all(interp, e, depth)?))
 }
-fn a_flatten_bang(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_flatten_bang(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let e = elems(interp, &recv)?;
     let depth = opt_int(interp, &args, 0, -1)?;
@@ -929,11 +1069,23 @@ fn a_flatten_bang(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option
     arr(interp, &recv)?.borrow_mut().elems = flat;
     Ok(recv)
 }
-fn a_compact(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_compact(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let e = elems(interp, &recv)?;
-    Ok(Value::array(e.into_iter().filter(|v| !v.is_nil()).collect()))
+    Ok(Value::array(
+        e.into_iter().filter(|v| !v.is_nil()).collect(),
+    ))
 }
-fn a_compact_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_compact_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let e = elems(interp, &recv)?;
     let new: Vec<Value> = e.iter().filter(|v| !v.is_nil()).cloned().collect();
@@ -946,7 +1098,12 @@ fn a_compact_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<R
 fn a_uniq(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
     array_uniq(interp, recv, b)
 }
-fn a_uniq_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_uniq_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let old = elems(interp, &recv)?;
     let new_val = a_uniq(interp, recv.clone(), Vec::new(), b)?;
@@ -960,7 +1117,12 @@ fn a_uniq_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<Pr
     arr(interp, &recv)?.borrow_mut().elems = new;
     Ok(recv)
 }
-fn a_include(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_include(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let e = elems(interp, &recv)?;
     let needle = arg(&args, 0);
     for v in e {
@@ -970,7 +1132,12 @@ fn a_include(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<P
     }
     Ok(Value::Bool(false))
 }
-fn a_delete(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_delete(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let a = arr(interp, &recv)?;
     let needle = arg(&args, 0);
@@ -989,10 +1156,7 @@ fn a_delete(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<Pro
     // A comparison may have modified the array while it was being walked. The
     // counts no longer line up, so refuse rather than write back a stale view.
     if a.borrow().elems.len() != snapshot.len() {
-        return Err(interp.raise_exc(
-            "RuntimeError",
-            "can't modify array during iteration",
-        ));
+        return Err(interp.raise_exc("RuntimeError", "can't modify array during iteration"));
     }
     a.borrow_mut().elems = keep;
     if let Some(v) = removed {
@@ -1004,7 +1168,12 @@ fn a_delete(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<Pro
         Ok(Value::Nil)
     }
 }
-fn a_delete_at(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_delete_at(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let a = arr(interp, &recv)?;
     let i = coerce_index(interp, &arg(&args, 0))?;
@@ -1014,7 +1183,12 @@ fn a_delete_at(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
         None => Ok(Value::Nil),
     }
 }
-fn a_delete_if(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_delete_if(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let p = need_block(interp, &b)?;
     let a = arr(interp, &recv)?;
@@ -1028,7 +1202,12 @@ fn a_delete_if(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<Pr
     a.borrow_mut().elems = keep;
     Ok(recv)
 }
-fn a_reject_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_reject_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let p = need_block(interp, &b)?;
     let a = arr(interp, &recv)?;
@@ -1048,7 +1227,12 @@ fn a_reject_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<
     a.borrow_mut().elems = keep;
     Ok(recv)
 }
-fn a_select_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_select_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let p = need_block(interp, &b)?;
     let a = arr(interp, &recv)?;
@@ -1092,7 +1276,12 @@ fn a_each(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj
     }
     Ok(recv)
 }
-fn a_each_index(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_each_index(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     let n = arr(interp, &recv)?.borrow().elems.len();
     for i in 0..n {
@@ -1104,7 +1293,12 @@ fn a_each_index(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<P
     }
     Ok(recv)
 }
-fn a_map_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_map_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let p = need_block(interp, &b)?;
     let e = elems(interp, &recv)?;
@@ -1121,7 +1315,12 @@ fn a_map_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<Pro
     Ok(recv)
 }
 
-fn a_slice_bang(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_slice_bang(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let got = a_index(interp, recv.clone(), args.clone(), None)?;
     if got.is_nil() {
@@ -1161,13 +1360,23 @@ fn rotate_vec(e: &mut Vec<Value>, n: i64) {
     let k = ((n % len) + len) % len;
     e.rotate_left(k as usize);
 }
-fn a_rotate(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_rotate(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let mut e = elems(interp, &recv)?;
     let n = opt_int(interp, &args, 0, 1)?;
     rotate_vec(&mut e, n);
     Ok(Value::array(e))
 }
-fn a_rotate_bang(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_rotate_bang(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let n = opt_int(interp, &args, 0, 1)?;
     let a = arr(interp, &recv)?;
@@ -1175,31 +1384,41 @@ fn a_rotate_bang(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<
     Ok(recv)
 }
 
-fn a_assoc(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_assoc(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let e = elems(interp, &recv)?;
     let needle = arg(&args, 0);
     for v in e {
         if let Value::Array(inner) = &v {
             let first = inner.borrow().elems.first().cloned();
-            if let Some(first) = first {
-                if interp.eq(&first, &needle)? {
-                    return Ok(v);
-                }
+            if let Some(first) = first
+                && interp.eq(&first, &needle)?
+            {
+                return Ok(v);
             }
         }
     }
     Ok(Value::Nil)
 }
-fn a_rassoc(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_rassoc(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let e = elems(interp, &recv)?;
     let needle = arg(&args, 0);
     for v in e {
         if let Value::Array(inner) = &v {
             let second = inner.borrow().elems.get(1).cloned();
-            if let Some(second) = second {
-                if interp.eq(&second, &needle)? {
-                    return Ok(v);
-                }
+            if let Some(second) = second
+                && interp.eq(&second, &needle)?
+            {
+                return Ok(v);
             }
         }
     }
@@ -1254,7 +1473,12 @@ fn a_dig(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcO
     }
     Ok(cur)
 }
-fn a_inspect(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_inspect(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::string(interp.inspect_value(&recv)?))
 }
 fn a_eq(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
@@ -1320,11 +1544,7 @@ fn a_fill(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcO
             }
             Some(Value::Int(_)) => {
                 let s = int(interp, &args, 0)?;
-                let start = if s < 0 {
-                    (len as i64 + s).max(0)
-                } else {
-                    s
-                };
+                let start = if s < 0 { (len as i64 + s).max(0) } else { s };
                 let count = match args.get(1) {
                     Some(_) => int(interp, &args, 1)?.max(0),
                     None => len as i64 - start,
@@ -1398,7 +1618,12 @@ fn product_rec(
     Ok(())
 }
 
-fn a_product(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_product(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let mut pools = vec![elems(interp, &recv)?];
     for a in &args {
         pools.push(elems(interp, a)?);
@@ -1423,7 +1648,12 @@ fn a_product(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<Pr
     }
 }
 
-fn a_transpose(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_transpose(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let e = elems(interp, &recv)?;
     if e.is_empty() {
         return Ok(Value::array(Vec::new()));
@@ -1436,10 +1666,7 @@ fn a_transpose(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<P
                 let r = a.borrow().elems.clone();
                 if let Some(w) = width {
                     if r.len() != w {
-                        return Err(interp.raise_exc(
-                            "IndexError",
-                            "element size differs",
-                        ));
+                        return Err(interp.raise_exc("IndexError", "element size differs"));
                     }
                 } else {
                     width = Some(r.len());
@@ -1601,16 +1828,36 @@ fn combos_result(
         Ok(Value::array(out))
     }
 }
-fn a_combination(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_combination(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     combos_result(interp, recv, args, b, "combination")
 }
-fn a_permutation(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_permutation(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     combos_result(interp, recv, args, b, "permutation")
 }
-fn a_repeated_permutation(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_repeated_permutation(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     combos_result(interp, recv, args, b, "repeated_permutation")
 }
-fn a_repeated_combination(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_repeated_combination(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     combos_result(interp, recv, args, b, "repeated_combination")
 }
 
@@ -1644,9 +1891,9 @@ fn a_bsearch(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<Proc
                 }
             }
             _ => {
-                return Err(interp.type_error(
-                    "invalid block result (must be numeric, true, false or nil)",
-                ))
+                return Err(
+                    interp.type_error("invalid block result (must be numeric, true, false or nil)")
+                );
             }
         }
     }
@@ -1673,16 +1920,21 @@ fn a_cycle(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<Proc
             }
         }
         count += 1;
-        if let Some(n) = n {
-            if count >= n {
-                break;
-            }
+        if let Some(n) = n
+            && count >= n
+        {
+            break;
         }
     }
     Ok(Value::Nil)
 }
 
-fn a_index_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn a_index_set(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if args.len() < 2 || args.len() > 3 {
         return Err(interp.argument_error(format!(
             "wrong number of arguments (given {}, expected 2..3)",
@@ -1723,9 +1975,7 @@ fn a_index_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
                 if n < 0 {
                     return Err(interp.raise_exc("IndexError", "negative length"));
                 }
-                let vals = value_elems
-                    .clone()
-                    .unwrap_or_else(|| vec![value.clone()]);
+                let vals = value_elems.clone().unwrap_or_else(|| vec![value.clone()]);
                 let end = idx.saturating_add(n as usize).min(e.elems.len());
                 let new_len = e.elems.len() - (end - idx) + vals.len();
                 interp.check_collection_size(new_len)?;
@@ -1734,15 +1984,14 @@ fn a_index_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
         }
         Some(Value::Range(r)) => {
             let len = e.elems.len();
-            if let Value::Int(ev) = &r.end {
-                if *ev < 0 && (len as i64).saturating_add(*ev) < 0 {
-                    return Err(interp.raise_exc("IndexError", "index too small for array"));
-                }
+            if let Value::Int(ev) = &r.end
+                && *ev < 0
+                && (len as i64).saturating_add(*ev) < 0
+            {
+                return Err(interp.raise_exc("IndexError", "index too small for array"));
             }
             let (s, en) = range_bounds(interp, len, r)?;
-            let vals = value_elems
-                .clone()
-                .unwrap_or_else(|| vec![value.clone()]);
+            let vals = value_elems.clone().unwrap_or_else(|| vec![value.clone()]);
             let new_len = len - (en - s) + vals.len();
             interp.check_collection_size(new_len)?;
             e.elems.splice(s..en, vals);
@@ -1751,7 +2000,7 @@ fn a_index_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
             return Err(interp.type_error(format!(
                 "no implicit conversion of {} into Integer",
                 interp.describe(&arg(&args, 0))
-            )))
+            )));
         }
     }
     Ok(value)
@@ -1759,11 +2008,7 @@ fn a_index_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
 
 // Small re-export used by Array#uniq; implemented in object.rs to keep the
 // enumeration logic in one place.
-pub(crate) fn array_uniq(
-    interp: &mut Interp,
-    recv: Value,
-    b: Option<Rc<ProcObj>>,
-) -> RtResult {
+pub(crate) fn array_uniq(interp: &mut Interp, recv: Value, b: Option<Rc<ProcObj>>) -> RtResult {
     let e = elems(interp, &recv)?;
     let mut out = Vec::new();
     let mut keys = Vec::new();

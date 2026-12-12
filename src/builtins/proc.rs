@@ -39,10 +39,9 @@ fn proc_of(interp: &mut Interp, v: &Value) -> Result<Rc<ProcObj>, crate::interp:
 fn p_call(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
     let p = proc_of(interp, &recv)?;
     match interp.invoke_proc(&p, args, b) {
-        Err(Flow::Break(_)) if !p.lambda => Err(interp.raise_exc(
-            "LocalJumpError",
-            "break from proc-closure",
-        )),
+        Err(Flow::Break(_)) if !p.lambda => {
+            Err(interp.raise_exc("LocalJumpError", "break from proc-closure"))
+        }
         other => other,
     }
 }
@@ -81,13 +80,23 @@ fn p_arity(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcO
     };
     Ok(Value::Int(a))
 }
-fn p_lambda(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn p_lambda(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(match &recv {
         Value::Proc(p) => p.lambda,
         _ => false,
     }))
 }
-fn p_inspect(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn p_inspect(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = proc_of(interp, &recv)?;
     let kind = if p.lambda { "lambda" } else { "proc" };
     Ok(Value::string(format!(
@@ -98,7 +107,9 @@ fn p_inspect(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<Pro
 fn p_curry(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     // A single-step curry: calling the returned proc forwards all arguments.
     let p = proc_of(interp, &recv)?;
-    let inner = Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
+    let inner = Rc::new(ProcObj {
+        ivars: std::cell::RefCell::new(std::collections::HashMap::new()),
+        singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
         lambda: true,
         kind: ProcKind::Native(Rc::new(move |i: &mut Interp, args: Vec<Value>| {
             i.invoke_block(&p, args)

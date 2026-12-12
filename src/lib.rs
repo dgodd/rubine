@@ -2,7 +2,7 @@
 //!
 //! The intended use is running user-supplied Ruby functions for things like
 //! data transformation:
-//!
+
 //! ```no_run
 //! use rubine::Engine;
 //! use std::collections::HashMap;
@@ -23,6 +23,23 @@
 //!
 //! assert_eq!(out["greeting"].as_str().unwrap(), "Hello, Ada!");
 //! ```
+
+// Some structural choices in the evaluator trip style lints: native functions
+// take a fixed, wide signature, the AST has a few large variants, and several
+// recursive helpers thread a context parameter only to recurse with it.
+#![allow(
+    clippy::field_reassign_with_default,
+    clippy::if_same_then_else,
+    clippy::large_enum_variant,
+    clippy::manual_find,
+    clippy::match_like_matches_macro,
+    clippy::needless_range_loop,
+    clippy::only_used_in_recursion,
+    clippy::ptr_arg,
+    clippy::too_many_arguments,
+    clippy::type_complexity,
+    clippy::while_let_loop
+)]
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -281,11 +298,7 @@ impl Engine {
     ///
     /// Use this in hot loops instead of `run_function_hash`, which re-parses on
     /// every call.
-    pub fn prepare(
-        &self,
-        source: &str,
-        function: &str,
-    ) -> Result<PreparedFunction, RubyError> {
+    pub fn prepare(&self, source: &str, function: &str) -> Result<PreparedFunction, RubyError> {
         self.eval(source)?;
         Ok(PreparedFunction {
             engine: self.clone(),
@@ -304,10 +317,7 @@ impl Engine {
     }
 
     pub fn set_global(&self, name: &str, value: Value) {
-        self.rt
-            .borrow_mut()
-            .globals
-            .insert(name.to_string(), value);
+        self.rt.borrow_mut().globals.insert(name.to_string(), value);
     }
 
     pub fn get_global(&self, name: &str) -> Option<Value> {

@@ -39,7 +39,12 @@ pub fn install(rt: &mut Runtime) {
     );
 }
 
-fn r_initialize_error(interp: &mut Interp, _recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn r_initialize_error(
+    interp: &mut Interp,
+    _recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Err(interp.raise_exc("NameError", "undefined method `initialize'"))
 }
 
@@ -56,13 +61,23 @@ fn r_begin(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcO
 fn r_end(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     Ok(range(interp, &recv)?.end.clone())
 }
-fn r_exclude_end(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn r_exclude_end(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(match &recv {
         Value::Range(r) => r.exclude_end,
         _ => false,
     }))
 }
-fn r_first(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn r_first(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let r = range(interp, &recv)?;
     if args.is_empty() {
         return Ok(r.begin.clone());
@@ -139,7 +154,10 @@ fn r_each(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj
                         call(interp, cur.clone())?;
                         break;
                     }
-                    if interp.send(cur.clone(), ">", vec![r.end.clone()], None)?.truthy() {
+                    if interp
+                        .send(cur.clone(), ">", vec![r.end.clone()], None)?
+                        .truthy()
+                    {
                         break;
                     }
                     if r.exclude_end && interp.eq(&cur, &r.end)? {
@@ -160,7 +178,12 @@ fn r_to_a(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcOb
     let r = range(interp, &recv)?;
     Ok(Value::array(interp.range_entries(&r)?))
 }
-fn r_include(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn r_include(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let r = range(interp, &recv)?;
     let v = arg(&args, 0);
     if !r.begin.is_nil() {
@@ -220,7 +243,12 @@ fn r_step(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcO
         Ok(Value::array(picked))
     }
 }
-fn r_inspect(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn r_inspect(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::string(interp.inspect_value(&recv)?))
 }
 fn r_to_s(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {

@@ -29,10 +29,9 @@ pub fn install(rt: &mut Runtime) {
     }
     if !rt.classes.contains_key("Mrbtest") {
         let m = rt.add_module("Mrbtest");
-        m.borrow_mut().singleton_methods.insert(
-            "nofree_cstr?".into(),
-            Method::Native(mrbtest_nofree),
-        );
+        m.borrow_mut()
+            .singleton_methods
+            .insert("nofree_cstr?".into(), Method::Native(mrbtest_nofree));
         rt.object_class
             .borrow_mut()
             .constants
@@ -54,7 +53,10 @@ pub fn install(rt: &mut Runtime) {
             ("assert_raise", t_assert_raise),
             ("assert_raises", t_assert_raise),
             ("assert_raise_with_message", t_assert_raise_with_message),
-            ("assert_raise_with_message_pattern", t_assert_raise_with_message_pattern),
+            (
+                "assert_raise_with_message_pattern",
+                t_assert_raise_with_message_pattern,
+            ),
             ("assert_kind_of", t_assert_kind_of),
             ("assert_instance_of", t_assert_instance_of),
             ("assert_includes", t_assert_includes),
@@ -99,13 +101,23 @@ fn is_skip_error(_interp: &Interp, v: &Value) -> bool {
     name == "SkipError"
 }
 
-fn mrbtest_nofree(_interp: &mut Interp, _recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn mrbtest_nofree(
+    _interp: &mut Interp,
+    _recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     // Strings own their bytes here, so a non-terminated "static" string needs
     // no special freeing path. mruby's test asks the same question.
     Ok(Value::Bool(true))
 }
 
-fn t_assert(interp: &mut Interp, _recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let name = args
         .first()
         .and_then(as_name)
@@ -146,7 +158,12 @@ fn t_assert(interp: &mut Interp, _recv: Value, args: Vec<Value>, b: Option<Rc<Pr
     }
 }
 
-fn t_assert_equal(interp: &mut Interp, _recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_equal(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let expected = arg(&args, 0);
     let actual = if args.len() > 1 {
         arg(&args, 1)
@@ -167,7 +184,12 @@ fn t_assert_equal(interp: &mut Interp, _recv: Value, args: Vec<Value>, b: Option
     }
 }
 
-fn t_assert_not_equal(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_not_equal(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let expected = arg(&args, 0);
     let actual = arg(&args, 1);
     if !interp.eq(&expected, &actual)? {
@@ -181,17 +203,30 @@ fn t_assert_not_equal(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: O
     }
 }
 
-fn t_assert_nil(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_nil(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let actual = arg(&args, 0);
     if actual.is_nil() {
         Ok(Value::Nil)
     } else {
         let a = interp.inspect_value(&actual)?;
-        Err(assertion_error(interp, format!("expected nil but got\n  {a}")))
+        Err(assertion_error(
+            interp,
+            format!("expected nil but got\n  {a}"),
+        ))
     }
 }
 
-fn t_assert_not_nil(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_not_nil(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let actual = arg(&args, 0);
     if !actual.is_nil() {
         Ok(Value::Nil)
@@ -200,27 +235,48 @@ fn t_assert_not_nil(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Opt
     }
 }
 
-fn t_assert_true(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_true(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let actual = arg(&args, 0);
     if matches!(actual, Value::Bool(true)) {
         Ok(Value::Nil)
     } else {
         let a = interp.inspect_value(&actual)?;
-        Err(assertion_error(interp, format!("expected true but got\n  {a}")))
+        Err(assertion_error(
+            interp,
+            format!("expected true but got\n  {a}"),
+        ))
     }
 }
 
-fn t_assert_false(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_false(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let actual = arg(&args, 0);
     if matches!(actual, Value::Bool(false)) {
         Ok(Value::Nil)
     } else {
         let a = interp.inspect_value(&actual)?;
-        Err(assertion_error(interp, format!("expected false but got\n  {a}")))
+        Err(assertion_error(
+            interp,
+            format!("expected false but got\n  {a}"),
+        ))
     }
 }
 
-fn t_assert_same(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_same(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = arg(&args, 0);
     let b = arg(&args, 1);
     if interp.object_id(&a) == interp.object_id(&b) {
@@ -235,14 +291,22 @@ fn t_assert_same(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option
     }
 }
 
-fn t_assert_not_same(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_not_same(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = arg(&args, 0);
     let b = arg(&args, 1);
     if interp.object_id(&a) != interp.object_id(&b) {
         Ok(Value::Nil)
     } else {
         let ai = interp.inspect_value(&a)?;
-        Err(assertion_error(interp, format!("expected different objects:\n  {ai}")))
+        Err(assertion_error(
+            interp,
+            format!("expected different objects:\n  {ai}"),
+        ))
     }
 }
 
@@ -329,11 +393,21 @@ fn message_of_type(ex: &Value) -> String {
     }
 }
 
-fn t_assert_raise(interp: &mut Interp, _recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_raise(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     run_raise_assert(interp, args, b, None)
 }
 
-fn t_assert_raise_with_message_pattern(interp: &mut Interp, _recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_raise_with_message_pattern(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     let class = arg(&args, 0);
     let pattern = match arg(&args, 1) {
@@ -349,7 +423,10 @@ fn t_assert_raise_with_message_pattern(interp: &mut Interp, _recv: Value, args: 
             if !exception_matches(interp, &ex, &class) {
                 return Err(assertion_error(
                     interp,
-                    format!("expected one of the given exception classes but got {}", message_of_type(&ex)),
+                    format!(
+                        "expected one of the given exception classes but got {}",
+                        message_of_type(&ex)
+                    ),
                 ));
             }
             let actual = message_of(&ex);
@@ -394,7 +471,12 @@ fn wildcard_match(pattern: &str, text: &str) -> bool {
     true
 }
 
-fn t_assert_raise_with_message(interp: &mut Interp, _recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_raise_with_message(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let msg = match args.get(1) {
         Some(Value::Str(s)) => Some(s.borrow().s.clone()),
         Some(v) => Some(interp.to_s_value(v)?),
@@ -403,7 +485,12 @@ fn t_assert_raise_with_message(interp: &mut Interp, _recv: Value, args: Vec<Valu
     run_raise_assert(interp, vec![arg(&args, 0)], b, msg)
 }
 
-fn t_assert_kind_of(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_kind_of(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let class = arg(&args, 0);
     let obj = arg(&args, 1);
     if exception_matches(interp, &obj, &class) {
@@ -421,7 +508,12 @@ fn t_assert_kind_of(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Opt
     }
 }
 
-fn t_assert_instance_of(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_instance_of(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let class = arg(&args, 0);
     let obj = arg(&args, 1);
     let actual = interp.rt.borrow().class_of(&obj);
@@ -438,7 +530,10 @@ fn t_assert_instance_of(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b:
         };
         Err(assertion_error(
             interp,
-            format!("expected instance of {name} but got {}", actual.borrow().name),
+            format!(
+                "expected instance of {name} but got {}",
+                actual.borrow().name
+            ),
         ))
     }
 }
@@ -455,10 +550,7 @@ fn contains(interp: &mut Interp, collection: &Value, obj: &Value) -> Result<bool
             Ok(false)
         }
         Value::Hash(h) => Ok(interp.hash_get(h, obj)?.is_some()),
-        Value::Str(s) => Ok(s
-            .borrow()
-            .s
-            .contains(&interp.to_s_value(obj)?)),
+        Value::Str(s) => Ok(s.borrow().s.contains(&interp.to_s_value(obj)?)),
         Value::Range(_) => {
             let r = interp.send(collection.clone(), "include?", vec![obj.clone()], None)?;
             Ok(r.truthy())
@@ -474,7 +566,12 @@ fn contains(interp: &mut Interp, collection: &Value, obj: &Value) -> Result<bool
     }
 }
 
-fn t_assert_includes(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_includes(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let collection = arg(&args, 0);
     let obj = arg(&args, 1);
     if contains(interp, &collection, &obj)? {
@@ -489,7 +586,12 @@ fn t_assert_includes(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Op
     }
 }
 
-fn t_assert_not_includes(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_not_includes(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let collection = arg(&args, 0);
     let obj = arg(&args, 1);
     if !contains(interp, &collection, &obj)? {
@@ -504,7 +606,12 @@ fn t_assert_not_includes(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b
     }
 }
 
-fn t_assert_operator(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_operator(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = arg(&args, 0);
     let op = match arg(&args, 1) {
         Value::Symbol(s) => s.to_string(),
@@ -522,7 +629,12 @@ fn t_assert_operator(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Op
     }
 }
 
-fn t_assert_not_operator(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_not_operator(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = arg(&args, 0);
     let op = match arg(&args, 1) {
         Value::Symbol(s) => s.to_string(),
@@ -540,7 +652,12 @@ fn t_assert_not_operator(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b
     }
 }
 
-fn t_assert_predicate(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_predicate(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let obj = arg(&args, 0);
     let name = match arg(&args, 1) {
         Value::Symbol(s) => s.to_string(),
@@ -557,7 +674,12 @@ fn t_assert_predicate(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: O
     }
 }
 
-fn t_assert_not_predicate(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_not_predicate(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let obj = arg(&args, 0);
     let name = match arg(&args, 1) {
         Value::Symbol(s) => s.to_string(),
@@ -574,9 +696,16 @@ fn t_assert_not_predicate(interp: &mut Interp, _recv: Value, args: Vec<Value>, _
     }
 }
 
-fn t_assert_empty(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_empty(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let obj = arg(&args, 0);
-    let empty = interp.send(obj.clone(), "empty?", Vec::new(), None)?.truthy();
+    let empty = interp
+        .send(obj.clone(), "empty?", Vec::new(), None)?
+        .truthy();
     if empty {
         Ok(Value::Nil)
     } else {
@@ -585,7 +714,12 @@ fn t_assert_empty(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Optio
     }
 }
 
-fn t_assert_match(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_match(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let pattern = arg(&args, 0);
     let subject = arg(&args, 1);
     let text = interp.to_s_value(&subject)?;
@@ -605,7 +739,12 @@ fn t_assert_match(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Optio
     }
 }
 
-fn t_assert_not_match(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_not_match(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let pattern = arg(&args, 0);
     let subject = arg(&args, 1);
     let text = interp.to_s_value(&subject)?;
@@ -625,7 +764,12 @@ fn t_assert_not_match(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: O
     }
 }
 
-fn t_assert_float(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_float(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let expected = interp.expect_int(&arg(&args, 0)).ok().map(|_| 0);
     let _ = expected;
     let e = match arg(&args, 0).as_f64() {
@@ -652,7 +796,12 @@ fn t_assert_float(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Optio
     }
 }
 
-fn t_assert_nothing_crashed(interp: &mut Interp, _recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_assert_nothing_crashed(
+    interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     match interp.invoke_block(&p, Vec::new()) {
         Ok(_) => Ok(Value::Nil),
@@ -664,7 +813,12 @@ fn t_assert_nothing_crashed(interp: &mut Interp, _recv: Value, _args: Vec<Value>
     }
 }
 
-fn t_flunk(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_flunk(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let msg = match args.first() {
         Some(v) => interp.to_s_value(v)?,
         None => "flunked".into(),
@@ -672,7 +826,12 @@ fn t_flunk(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
     Err(assertion_error(interp, msg))
 }
 
-fn t_skip(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn t_skip(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let msg = match args.first() {
         Some(v) => interp.to_s_value(v)?,
         None => "skipped".into(),

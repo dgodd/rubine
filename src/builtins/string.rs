@@ -6,7 +6,7 @@ use std::rc::Rc;
 use super::{arg, check_writable, defs, int, need_block, opt_int};
 use crate::interp::{Flow, Interp};
 use crate::runtime::Runtime;
-use crate::value::{inspect_string, utf8_char_len, ProcObj, RtResult, StrObj, Value};
+use crate::value::{ProcObj, RtResult, StrObj, Value, inspect_string, utf8_char_len};
 
 pub fn install(rt: &mut Runtime) {
     defs(
@@ -216,7 +216,12 @@ fn s_mul(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcO
     interp.check_string_size((n as usize).saturating_mul(a.len()))?;
     Ok(new_str(a.repeat(n as usize)))
 }
-fn s_format(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_format(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let fmt = check_str_arg(interp, &recv)?;
     let list: Vec<Value> = if args.len() == 1 {
         match &args[0] {
@@ -228,7 +233,12 @@ fn s_format(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
     };
     Ok(new_str(sprintf(interp, &fmt, &list)?))
 }
-fn s_concat_mut(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_concat_mut(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let mut s = check_str_arg(interp, &recv)?;
     let mut total = s.len();
     for a in &args {
@@ -250,13 +260,28 @@ fn s_concat_mut(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<R
     }
     mutate(interp, &recv, s)
 }
-fn s_concat(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_concat(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     s_concat_mut(interp, recv, args, b)
 }
-fn s_self(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_self(
+    _interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(recv)
 }
-fn s_dup(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_dup(
+    _interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     // `dup` keeps the value's class and instance variables but drops singleton
     // methods.
     match &recv {
@@ -274,14 +299,24 @@ fn s_dup(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<Pro
         _ => Ok(recv),
     }
 }
-fn s_freeze(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_freeze(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if let Value::Str(s) = &recv {
         s.borrow_mut().frozen = true;
     }
     Ok(recv)
 }
 
-fn s_frozen(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_frozen(
+    _interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(match &recv {
         Value::Str(s) => s.borrow().frozen,
         _ => false,
@@ -311,7 +346,12 @@ fn s_cmp(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcO
         _ => Value::Nil,
     })
 }
-fn s_hash(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_hash(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = check_str_arg(interp, &recv)?;
     let mut h: u64 = 1469598103934665603;
     for b in a.bytes() {
@@ -345,19 +385,39 @@ fn bytes_value(bytes: &[u8]) -> Value {
     Value::string_from_bytes(bytes.to_vec())
 }
 
-fn s_length(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_length(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let raw = str_bytes(interp, &recv)?;
     Ok(Value::Int(char_slices(&raw).len() as i64))
 }
-fn s_bytesize(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_bytesize(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let raw = str_bytes(interp, &recv)?;
     Ok(Value::Int(raw.len() as i64))
 }
-fn s_empty(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_empty(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let raw = str_bytes(interp, &recv)?;
     Ok(Value::Bool(raw.is_empty()))
 }
-fn s_inspect(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_inspect(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let raw = str_bytes(interp, &recv)?;
     Ok(new_str(inspect_bytes(&raw)))
 }
@@ -373,20 +433,20 @@ fn inspect_bytes(bytes: &[u8]) -> String {
             i += 1;
             continue;
         }
-        if let Ok(ch) = std::str::from_utf8(&bytes[i..i + n]) {
-            if let Some(c) = ch.chars().next() {
-                match c {
-                    '"' => out.push_str("\\\""),
-                    '\\' => out.push_str("\\\\"),
-                    '\n' => out.push_str("\\n"),
-                    '\t' => out.push_str("\\t"),
-                    '\r' => out.push_str("\\r"),
-                    '\u{0}' => out.push_str("\\x00"),
-                    c if (c as u32) < 0x20 || c as u32 == 0x7f => {
-                        out.push_str(&format!("\\x{:02X}", c as u32));
-                    }
-                    c => out.push(c),
+        if let Ok(ch) = std::str::from_utf8(&bytes[i..i + n])
+            && let Some(c) = ch.chars().next()
+        {
+            match c {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                '\n' => out.push_str("\\n"),
+                '\t' => out.push_str("\\t"),
+                '\r' => out.push_str("\\r"),
+                '\u{0}' => out.push_str("\\x00"),
+                c if (c as u32) < 0x20 || c as u32 == 0x7f => {
+                    out.push_str(&format!("\\x{:02X}", c as u32));
                 }
+                c => out.push(c),
             }
         }
         i += n;
@@ -398,11 +458,7 @@ fn inspect_bytes(bytes: &[u8]) -> String {
 fn char_index(len: usize, i: i64) -> Option<usize> {
     if i >= 0 {
         let i = i as usize;
-        if i < len {
-            Some(i)
-        } else {
-            None
-        }
+        if i < len { Some(i) } else { None }
     } else {
         let idx = len as i64 + i;
         if idx >= 0 && idx < len as i64 {
@@ -458,7 +514,11 @@ fn string_range_bounds(len: usize, r: &crate::value::RangeObj) -> Option<(usize,
     Some((start, end.max(start)))
 }
 
-fn range_bounds(interp: &mut Interp, len: usize, r: &crate::value::RangeObj) -> Result<(usize, usize), Flow> {
+fn range_bounds(
+    interp: &mut Interp,
+    len: usize,
+    r: &crate::value::RangeObj,
+) -> Result<(usize, usize), Flow> {
     let b = match &r.begin {
         Value::Nil => 0i64,
         v => interp.expect_int(v)?,
@@ -487,7 +547,12 @@ fn slice_char_range(raw: &[u8], chars: &[(usize, usize)], s: usize, e: usize) ->
     raw[sb..eb.max(sb)].to_vec()
 }
 
-fn s_index(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_index(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let raw = str_bytes(interp, &recv)?;
     let chars = char_slices(&raw);
     match args.first() {
@@ -495,11 +560,7 @@ fn s_index(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
             let i = str_int(interp, &args[0])?;
             let idx = if i < 0 {
                 let t = chars.len() as i64 + i;
-                if t >= 0 {
-                    Some(t as usize)
-                } else {
-                    None
-                }
+                if t >= 0 { Some(t as usize) } else { None }
             } else if (i as usize) <= chars.len() {
                 Some(i as usize)
             } else {
@@ -516,9 +577,7 @@ fn s_index(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
                 }
             } else {
                 match idx {
-                    Some(i2) if i2 < chars.len() => {
-                        Ok(bytes_value(&raw[chars[i2].0..chars[i2].1]))
-                    }
+                    Some(i2) if i2 < chars.len() => Ok(bytes_value(&raw[chars[i2].0..chars[i2].1])),
                     _ => Ok(Value::Nil),
                 }
             }
@@ -561,7 +620,12 @@ fn char_index_set(len: usize, i: i64) -> Option<usize> {
     }
 }
 
-fn s_index_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_index_set(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     if args.len() < 2 {
         return Err(interp.argument_error(format!(
@@ -576,7 +640,7 @@ fn s_index_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
             return Err(interp.type_error(format!(
                 "no implicit conversion of {} into String",
                 other.type_name()
-            )))
+            )));
         }
     };
     let a = check_str_arg(interp, &recv)?;
@@ -625,7 +689,12 @@ fn s_index_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
     Ok(value_v)
 }
 
-fn s_slice_bang(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_slice_bang(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let got = s_index(interp, recv.clone(), args.clone(), None)?;
     if got.is_nil() {
@@ -695,11 +764,21 @@ fn s_upcase(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<Proc
     let s = case_source(interp, &recv)?;
     Ok(new_str(s.to_uppercase()))
 }
-fn s_downcase(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_downcase(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = case_source(interp, &recv)?;
     Ok(new_str(lower_string(&s)))
 }
-fn s_capitalize(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_capitalize(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = case_source(interp, &recv)?;
     let mut chars = s.chars();
     let out = match chars.next() {
@@ -708,7 +787,12 @@ fn s_capitalize(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<
     };
     Ok(new_str(out))
 }
-fn s_swapcase(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_swapcase(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = case_source(interp, &recv)?;
     let out: String = s
         .chars()
@@ -724,25 +808,45 @@ fn s_swapcase(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<Pr
         .collect();
     Ok(new_str(out))
 }
-fn s_upcase_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_upcase_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let old = case_source(interp, &recv)?;
     let new = old.to_uppercase();
     replace_result(interp, &recv, new.clone(), new != old)
 }
-fn s_downcase_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_downcase_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let old = case_source(interp, &recv)?;
     let new = lower_string(&old);
     replace_result(interp, &recv, new.clone(), new != old)
 }
-fn s_capitalize_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_capitalize_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let old = case_source(interp, &recv)?;
     let new = as_string(s_capitalize(interp, recv.clone(), Vec::new(), None)?);
     replace_result(interp, &recv, new.clone(), new != old)
 }
-fn s_swapcase_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_swapcase_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let old = case_source(interp, &recv)?;
     let new = as_string(s_swapcase(interp, recv.clone(), Vec::new(), None)?);
@@ -765,17 +869,32 @@ fn s_rstrip(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<Proc
     let s = check_str_arg(interp, &recv)?;
     Ok(new_str(s.trim_end_matches(strip_chars()).to_string()))
 }
-fn s_strip_bang(interp: &mut Interp, recv: Value, a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_strip_bang(
+    interp: &mut Interp,
+    recv: Value,
+    a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let old = check_str_arg(interp, &recv)?;
     let new = as_string(s_strip(interp, recv.clone(), a, b)?);
     replace_result(interp, &recv, new.clone(), new != old)
 }
-fn s_lstrip_bang(interp: &mut Interp, recv: Value, a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_lstrip_bang(
+    interp: &mut Interp,
+    recv: Value,
+    a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let old = check_str_arg(interp, &recv)?;
     let new = as_string(s_lstrip(interp, recv.clone(), a, b)?);
     replace_result(interp, &recv, new.clone(), new != old)
 }
-fn s_rstrip_bang(interp: &mut Interp, recv: Value, a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_rstrip_bang(
+    interp: &mut Interp,
+    recv: Value,
+    a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let old = check_str_arg(interp, &recv)?;
     let new = as_string(s_rstrip(interp, recv.clone(), a, b)?);
     replace_result(interp, &recv, new.clone(), new != old)
@@ -798,12 +917,22 @@ fn chomp_string(s: &str, suffix: Option<&str>) -> String {
         s.to_string()
     }
 }
-fn s_chomp(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_chomp(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
-    let suf = args.first().map(|v| s_of(v));
+    let suf = args.first().map(s_of);
     Ok(new_str(chomp_string(&s, suf.as_deref())))
 }
-fn s_chomp_bang(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_chomp_bang(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let old = check_str_arg(interp, &recv)?;
     let new = as_string(s_chomp(interp, recv.clone(), args, None)?);
     replace_result(interp, &recv, new.clone(), new != old)
@@ -823,7 +952,12 @@ fn s_chop(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcOb
     let raw = str_bytes(interp, &recv)?;
     Ok(bytes_value(&chop_bytes(&raw)))
 }
-fn s_chop_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_chop_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let old = str_bytes(interp, &recv)?;
     let new = chop_bytes(&old);
     let changed = new != old;
@@ -834,12 +968,22 @@ fn s_chop_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<P
     }
 }
 
-fn s_include(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_include(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     let needle = check_str_arg(interp, &arg(&args, 0))?;
     Ok(Value::Bool(s.contains(&needle)))
 }
-fn s_start_with(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_start_with(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     for a in &args {
         match a {
@@ -853,7 +997,12 @@ fn s_start_with(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<R
     }
     Ok(Value::Bool(args.is_empty()))
 }
-fn s_end_with(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_end_with(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     for a in &args {
         match a {
@@ -867,7 +1016,12 @@ fn s_end_with(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<
     }
     Ok(Value::Bool(args.is_empty()))
 }
-fn s_index_of(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_index_of(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if args.is_empty() {
         return Err(interp.argument_error("wrong number of arguments (given 0, expected 1..2)"));
     }
@@ -906,15 +1060,18 @@ fn s_index_of(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<
     };
     match found {
         Some(byte_pos) => {
-            let char_pos = start
-                + char_slices(&raw[start_byte..byte_pos])
-                    .len();
+            let char_pos = start + char_slices(&raw[start_byte..byte_pos]).len();
             Ok(Value::Int(char_pos as i64))
         }
         None => Ok(Value::Nil),
     }
 }
-fn s_rindex(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_rindex(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if args.is_empty() {
         return Err(interp.argument_error("wrong number of arguments (given 0, expected 1..2)"));
     }
@@ -930,7 +1087,11 @@ fn s_rindex(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
     } else {
         len as i64
     };
-    let start_max = if pos < 0 { len as i64 + pos } else { pos.min(len as i64) };
+    let start_max = if pos < 0 {
+        len as i64 + pos
+    } else {
+        pos.min(len as i64)
+    };
     if start_max < 0 {
         return Ok(Value::Nil);
     }
@@ -997,7 +1158,12 @@ fn split_string(s: &str, sep: Option<&str>, limit: i64) -> Vec<String> {
     }
     out
 }
-pub(crate) fn s_split(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+pub(crate) fn s_split(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     let sep = match args.first() {
         None | Some(Value::Nil) => None,
@@ -1023,9 +1189,16 @@ fn s_chars(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcO
 }
 fn s_bytes(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let raw = str_bytes(interp, &recv)?;
-    Ok(Value::array(raw.into_iter().map(|b| Value::Int(b as i64)).collect()))
+    Ok(Value::array(
+        raw.into_iter().map(|b| Value::Int(b as i64)).collect(),
+    ))
 }
-fn s_lines(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_lines(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     let sep = match args.first() {
         None | Some(Value::Nil) => "\n".to_string(),
@@ -1033,10 +1206,7 @@ fn s_lines(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
         Some(_) => return Err(interp.type_error("separator must be a String")),
     };
     Ok(Value::array(
-        lines_of(&s, &sep)
-            .into_iter()
-            .map(Value::string)
-            .collect(),
+        lines_of(&s, &sep).into_iter().map(Value::string).collect(),
     ))
 }
 fn lines_of(s: &str, sep: &str) -> Vec<String> {
@@ -1057,7 +1227,12 @@ fn lines_of(s: &str, sep: &str) -> Vec<String> {
     }
     out
 }
-fn s_each_char(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_each_char(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let raw = str_bytes(interp, &recv)?;
     let parts: Vec<Value> = char_slices(&raw)
         .into_iter()
@@ -1076,10 +1251,17 @@ fn s_each_char(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<Pr
     }
     Ok(recv)
 }
-fn s_each_byte(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_each_byte(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     if b.is_none() {
-        return Ok(Value::array(s.bytes().map(|x| Value::Int(x as i64)).collect()));
+        return Ok(Value::array(
+            s.bytes().map(|x| Value::Int(x as i64)).collect(),
+        ));
     }
     let p = need_block(interp, &b)?;
     for byte in s.bytes() {
@@ -1091,7 +1273,12 @@ fn s_each_byte(interp: &mut Interp, recv: Value, _a: Vec<Value>, b: Option<Rc<Pr
     }
     Ok(recv)
 }
-fn s_each_line(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_each_line(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     let sep = match args.first() {
         None | Some(Value::Nil) => "\n".to_string(),
@@ -1101,9 +1288,7 @@ fn s_each_line(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<
     let lines = lines_of(&s, &sep);
     let p = match b {
         Some(p) => p,
-        None => {
-            return Ok(Value::array(lines.into_iter().map(Value::string).collect()))
-        }
+        None => return Ok(Value::array(lines.into_iter().map(Value::string).collect())),
     };
     for line in lines {
         match interp.invoke_block(&p, vec![Value::string(line)]) {
@@ -1164,7 +1349,7 @@ fn parse_int_prefix(s: &str, base: i64) -> Option<i64> {
             prev_underscore = true;
             continue;
         }
-        if c.to_digit(radix as u32).is_some() {
+        if c.is_digit(radix as u32) {
             digits.push(c);
             prev_underscore = false;
         } else {
@@ -1267,11 +1452,21 @@ fn s_oct(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj
     Ok(Value::Int(parse_int_prefix(&s, 8).unwrap_or(0)))
 }
 
-fn s_reverse(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_reverse(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     Ok(new_str(s.chars().rev().collect()))
 }
-fn s_reverse_bang(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_reverse_bang(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     mutate(interp, &recv, s.chars().rev().collect())
 }
@@ -1317,13 +1512,7 @@ fn sub_impl(
     let s = check_str_arg(interp, &recv)?;
     let pattern = match arg(&args, 0) {
         Value::Str(p) => p.borrow().s.clone(),
-        Value::Nil => {
-            return if bang {
-                Ok(Value::Nil)
-            } else {
-                Ok(new_str(s))
-            }
-        }
+        Value::Nil => return if bang { Ok(Value::Nil) } else { Ok(new_str(s)) },
         _ => return Err(interp.type_error("pattern must be a String (regexp is not implemented)")),
     };
     if b.is_none() && args.len() < 2 {
@@ -1338,10 +1527,10 @@ fn sub_impl(
     let mut changed = false;
     let mut last = 0usize;
     let push_match = |interp: &mut Interp,
-                          out: &mut String,
-                          matched: &str,
-                          pre: &str,
-                          post: &str|
+                      out: &mut String,
+                      matched: &str,
+                      pre: &str,
+                      post: &str|
      -> Result<(), Flow> {
         let rep = if let Some(p) = &b {
             let r = interp.invoke_block(p, vec![Value::string(matched)])?;
@@ -1394,20 +1583,45 @@ fn sub_impl(
     }
 }
 
-pub(crate) fn s_sub(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+pub(crate) fn s_sub(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     sub_impl(interp, recv, args, b, false, false)
 }
-pub(crate) fn s_sub_bang(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+pub(crate) fn s_sub_bang(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     sub_impl(interp, recv, args, b, false, true)
 }
-pub(crate) fn s_gsub(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+pub(crate) fn s_gsub(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     sub_impl(interp, recv, args, b, true, false)
 }
-pub(crate) fn s_gsub_bang(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+pub(crate) fn s_gsub_bang(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     sub_impl(interp, recv, args, b, true, true)
 }
 
-fn s_initialize(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_initialize(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if let Value::Str(s) = &recv {
         let content = match args.first() {
             None | Some(Value::Nil) => String::new(),
@@ -1418,19 +1632,34 @@ fn s_initialize(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<R
     Ok(Value::Nil)
 }
 
-fn s_initialize_copy(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_initialize_copy(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let src = str_bytes(interp, &arg(&args, 0))?;
     mutate_bytes(interp, &recv, src)
 }
 
-fn s_replace(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_replace(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let new = check_str_arg(interp, &arg(&args, 0))?;
     mutate(interp, &recv, new)
 }
 fn s_clear(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     mutate(interp, &recv, String::new())
 }
-fn s_insert(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_insert(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     let mut chars: Vec<char> = s.chars().collect();
     let idx = int(interp, &args, 0)?;
@@ -1446,7 +1675,12 @@ fn s_insert(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
     chars.splice(pos..pos, ins.chars());
     mutate(interp, &recv, chars.into_iter().collect())
 }
-fn s_prepend(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_prepend(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     let mut pre = String::new();
     for a in &args {
@@ -1507,12 +1741,22 @@ fn s_tr(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcOb
         .collect();
     Ok(new_str(out))
 }
-fn s_delete(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_delete(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     let set = parse_tr_set(interp, &s_of(&arg(&args, 0)))?;
     Ok(new_str(s.chars().filter(|c| !set.contains(c)).collect()))
 }
-fn s_squeeze(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_squeeze(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     let set = if args.is_empty() {
         None
@@ -1531,10 +1775,17 @@ fn s_squeeze(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<P
     }
     Ok(new_str(out))
 }
-fn s_count(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_count(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     let set = parse_tr_set(interp, &s_of(&arg(&args, 0)))?;
-    Ok(Value::Int(s.chars().filter(|c| set.contains(c)).count() as i64))
+    Ok(Value::Int(
+        s.chars().filter(|c| set.contains(c)).count() as i64
+    ))
 }
 fn s_ord(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
@@ -1545,7 +1796,9 @@ fn s_ord(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj
 }
 fn s_chr(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
-    Ok(new_str(s.chars().next().map(|c| c.to_string()).unwrap_or_default()))
+    Ok(new_str(
+        s.chars().next().map(|c| c.to_string()).unwrap_or_default(),
+    ))
 }
 fn succ_char(c: char) -> (char, bool) {
     match c {
@@ -1600,7 +1853,11 @@ fn pad(interp: &mut Interp, recv: &Value, width: i64, pad: &str, side: &str) -> 
     }
     let missing = (width - len) as usize;
     interp.check_string_size(width as usize)?;
-    let p: Vec<char> = if pad.is_empty() { vec![' '] } else { pad.chars().collect() };
+    let p: Vec<char> = if pad.is_empty() {
+        vec![' ']
+    } else {
+        pad.chars().collect()
+    };
     let _ = p;
     let mut padding = String::new();
     while padding.chars().count() < missing {
@@ -1619,22 +1876,42 @@ fn pad(interp: &mut Interp, recv: &Value, width: i64, pad: &str, side: &str) -> 
         }
     }))
 }
-fn s_center(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_center(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let w = int(interp, &args, 0)?;
     let p = args.get(1).map(s_of).unwrap_or_else(|| " ".into());
     pad(interp, &recv, w, &p, "center")
 }
-fn s_ljust(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_ljust(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let w = int(interp, &args, 0)?;
     let p = args.get(1).map(s_of).unwrap_or_else(|| " ".into());
     pad(interp, &recv, w, &p, "left")
 }
-fn s_rjust(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_rjust(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let w = int(interp, &args, 0)?;
     let p = args.get(1).map(s_of).unwrap_or_else(|| " ".into());
     pad(interp, &recv, w, &p, "right")
 }
-fn s_casecmp(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_casecmp(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = check_str_arg(interp, &recv)?.to_lowercase();
     let b = check_str_arg(interp, &arg(&args, 0))?.to_lowercase();
     Ok(Value::Int(match a.cmp(&b) {
@@ -1643,20 +1920,45 @@ fn s_casecmp(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<P
         std::cmp::Ordering::Greater => 1,
     }))
 }
-fn s_casecmp_p(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_casecmp_p(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let eq = s_casecmp(interp, recv, args, _b)?;
     Ok(Value::Bool(matches!(eq, Value::Int(0))))
 }
-pub(crate) fn s_match(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+pub(crate) fn s_match(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Nil)
 }
-fn s_ascii_only(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_ascii_only(
+    interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(check_str_arg(interp, &recv)?.is_ascii()))
 }
-fn s_valid_encoding(_interp: &mut Interp, _recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_valid_encoding(
+    _interp: &mut Interp,
+    _recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(true))
 }
-fn s_encoding(_interp: &mut Interp, _recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_encoding(
+    _interp: &mut Interp,
+    _recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::string("UTF-8"))
 }
 fn mutate_bytes(interp: &mut Interp, recv: &Value, new: Vec<u8>) -> RtResult {
@@ -1704,7 +2006,12 @@ fn byte_range(len: usize, r: &crate::value::RangeObj) -> Option<(usize, usize)> 
     Some((start, end.max(start)))
 }
 
-fn s_byteslice(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_byteslice(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let raw = str_bytes(interp, &recv)?;
     if args.is_empty() {
         return Err(interp.argument_error("wrong number of arguments (given 0, expected 1..2)"));
@@ -1730,7 +2037,11 @@ fn s_byteslice(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
             let i = str_int(interp, &args[0])?;
             let idx = if i < 0 { raw.len() as i64 + i } else { i };
             let two_arg = args.len() > 1;
-            let upper = if two_arg { raw.len() as i64 } else { raw.len() as i64 - 1 };
+            let upper = if two_arg {
+                raw.len() as i64
+            } else {
+                raw.len() as i64 - 1
+            };
             if idx < 0 || idx > upper {
                 return Ok(Value::Nil);
             }
@@ -1753,7 +2064,12 @@ fn s_byteslice(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
     }
 }
 
-fn s_bytesplice(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_bytesplice(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     if args.len() < 2 {
         return Err(interp.argument_error("wrong number of arguments"));
@@ -1820,7 +2136,12 @@ fn char_boundaries(raw: &[u8]) -> Vec<usize> {
     v
 }
 
-fn s_byteindex(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_byteindex(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let raw = str_bytes(interp, &recv)?;
     let needle = str_bytes(interp, &arg(&args, 0))?;
     // On a UTF-8 subject a byte sequence that spells no character names
@@ -1844,13 +2165,23 @@ fn s_byteindex(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
     if needle.is_empty() {
         return Ok(Value::Int(pos as i64));
     }
-    Ok(match raw[pos..].windows(needle.len()).position(|w| w == needle.as_slice()) {
-        Some(i) => Value::Int((pos + i) as i64),
-        None => Value::Nil,
-    })
+    Ok(
+        match raw[pos..]
+            .windows(needle.len())
+            .position(|w| w == needle.as_slice())
+        {
+            Some(i) => Value::Int((pos + i) as i64),
+            None => Value::Nil,
+        },
+    )
 }
 
-fn s_byterindex(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_byterindex(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let raw = str_bytes(interp, &recv)?;
     let needle = str_bytes(interp, &arg(&args, 0))?;
     if std::str::from_utf8(&needle).is_err() {
@@ -1877,12 +2208,22 @@ fn s_byterindex(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<R
         return Ok(Value::Int(pos as i64));
     }
     let limit = (pos + needle.len()).min(raw.len());
-    Ok(match raw[..limit].windows(needle.len()).rposition(|w| w == needle.as_slice()) {
-        Some(i) if i <= pos => Value::Int(i as i64),
-        _ => Value::Nil,
-    })
+    Ok(
+        match raw[..limit]
+            .windows(needle.len())
+            .rposition(|w| w == needle.as_slice())
+        {
+            Some(i) if i <= pos => Value::Int(i as i64),
+            _ => Value::Nil,
+        },
+    )
 }
-fn s_getbyte(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_getbyte(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let raw = str_bytes(interp, &recv)?;
     let i = str_int(interp, &arg(&args, 0))?;
     let idx = if i < 0 { raw.len() as i64 + i } else { i };
@@ -1893,7 +2234,12 @@ fn s_getbyte(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<P
     })
 }
 
-fn s_setbyte(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_setbyte(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     check_writable(interp, &recv)?;
     let mut raw = str_bytes(interp, &recv)?;
     let i = str_int(interp, &arg(&args, 0))?;
@@ -1906,12 +2252,22 @@ fn s_setbyte(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<P
     mutate_bytes(interp, &recv, raw)
 }
 
-fn s_delete_prefix(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_delete_prefix(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     let p = check_str_arg(interp, &arg(&args, 0))?;
     Ok(new_str(s.strip_prefix(&p).unwrap_or(&s).to_string()))
 }
-fn s_delete_suffix(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_delete_suffix(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     let p = check_str_arg(interp, &arg(&args, 0))?;
     Ok(new_str(s.strip_suffix(&p).unwrap_or(&s).to_string()))
@@ -1919,11 +2275,7 @@ fn s_delete_suffix(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Optio
 fn partition_impl(interp: &mut Interp, recv: Value, args: Vec<Value>, right: bool) -> RtResult {
     let s = check_str_arg(interp, &recv)?;
     let sep = check_str_arg(interp, &arg(&args, 0))?;
-    let pos = if right {
-        s.rfind(&sep)
-    } else {
-        s.find(&sep)
-    };
+    let pos = if right { s.rfind(&sep) } else { s.find(&sep) };
     match pos {
         Some(p) => Ok(Value::array(vec![
             new_str(s[..p].to_string()),
@@ -1947,10 +2299,20 @@ fn partition_impl(interp: &mut Interp, recv: Value, args: Vec<Value>, right: boo
         }
     }
 }
-fn s_partition(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_partition(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     partition_impl(interp, recv, args, false)
 }
-fn s_rpartition(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn s_rpartition(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     partition_impl(interp, recv, args, true)
 }
 
@@ -2077,10 +2439,10 @@ pub fn sprintf(interp: &mut Interp, fmt: &str, args: &[Value]) -> Result<String,
                 let neg = n < 0;
                 let mag = n.unsigned_abs();
                 let mut s = mag.to_string();
-                if let Some(p) = precision {
-                    if s.len() < p {
-                        s = format!("{}{}", "0".repeat(p - s.len()), s);
-                    }
+                if let Some(p) = precision
+                    && s.len() < p
+                {
+                    s = format!("{}{}", "0".repeat(p - s.len()), s);
                 }
                 if neg {
                     format!("-{s}")
@@ -2104,10 +2466,10 @@ pub fn sprintf(interp: &mut Interp, fmt: &str, args: &[Value]) -> Result<String,
                 if conv == 'X' {
                     s = s.to_uppercase();
                 }
-                if let Some(p) = precision {
-                    if s.len() < p {
-                        s = format!("{}{}", "0".repeat(p - s.len()), s);
-                    }
+                if let Some(p) = precision
+                    && s.len() < p
+                {
+                    s = format!("{}{}", "0".repeat(p - s.len()), s);
                 }
                 if alt {
                     let prefix = match conv {
@@ -2121,11 +2483,7 @@ pub fn sprintf(interp: &mut Interp, fmt: &str, args: &[Value]) -> Result<String,
                         s = format!("{prefix}{s}");
                     }
                 }
-                if neg {
-                    format!("-{s}")
-                } else {
-                    s
-                }
+                if neg { format!("-{s}") } else { s }
             }
             'f' | 'e' | 'E' | 'g' | 'G' => {
                 let f = float_arg(interp, args, &mut idx)?;
@@ -2141,11 +2499,7 @@ pub fn sprintf(interp: &mut Interp, fmt: &str, args: &[Value]) -> Result<String,
                         } else {
                             s
                         };
-                        if conv == 'G' {
-                            s.to_uppercase()
-                        } else {
-                            s
-                        }
+                        if conv == 'G' { s.to_uppercase() } else { s }
                     }
                     _ => unreachable!(),
                 };
@@ -2208,9 +2562,19 @@ pub fn sprintf(interp: &mut Interp, fmt: &str, args: &[Value]) -> Result<String,
                 continue;
             }
         };
-        let sign_len = if body.starts_with(['-', '+', ' ']) { 1 } else { 0 };
+        let sign_len = if body.starts_with(['-', '+', ' ']) {
+            1
+        } else {
+            0
+        };
         if width > 0 {
-            out.push_str(&pad_num(&body, width, left, zero && precision.is_none(), sign_len));
+            out.push_str(&pad_num(
+                &body,
+                width,
+                left,
+                zero && precision.is_none(),
+                sign_len,
+            ));
         } else {
             out.push_str(&body);
         }
@@ -2242,11 +2606,7 @@ fn format_exp(f: f64, precision: usize, upper: bool) -> String {
     let (mant, exp) = s.split_once('e').unwrap_or((&s, "0"));
     let exp: i32 = exp.parse().unwrap_or(0);
     let out = format!("{mant}e{}{:02}", if exp < 0 { '-' } else { '+' }, exp.abs());
-    if upper {
-        out.to_uppercase()
-    } else {
-        out
-    }
+    if upper { out.to_uppercase() } else { out }
 }
 
 // ----- Symbol ------------------------------------------------------------
@@ -2263,16 +2623,32 @@ fn y_to_s(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcO
 fn y_self(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     Ok(recv)
 }
-fn y_inspect(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn y_inspect(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = sym(&recv).unwrap_or_default();
-    Ok(new_str(if s.chars().all(|c| c.is_ascii_alphanumeric() || "_?!=".contains(c)) {
-        format!(":{s}")
-    } else {
-        format!(":{}", inspect_string(&s))
-    }))
+    Ok(new_str(
+        if s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_?!=".contains(c))
+        {
+            format!(":{s}")
+        } else {
+            format!(":{}", inspect_string(&s))
+        },
+    ))
 }
-fn y_length(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    Ok(Value::Int(sym(&recv).map(|s| s.chars().count()).unwrap_or(0) as i64))
+fn y_length(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
+    Ok(Value::Int(
+        sym(&recv).map(|s| s.chars().count()).unwrap_or(0) as i64,
+    ))
 }
 fn y_eq(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     Ok(Value::Bool(match (&recv, arg(&args, 0)) {
@@ -2290,13 +2666,28 @@ fn y_cmp(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Proc
         _ => Ok(Value::Nil),
     }
 }
-fn y_upcase(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn y_upcase(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::symbol(sym(&recv).unwrap_or_default().to_uppercase()))
 }
-fn y_downcase(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn y_downcase(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::symbol(sym(&recv).unwrap_or_default().to_lowercase()))
 }
-fn y_capitalize(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn y_capitalize(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = sym(&recv).unwrap_or_default();
     let out = s
         .chars()
@@ -2305,7 +2696,12 @@ fn y_capitalize(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc
         .unwrap_or_default();
     Ok(Value::symbol(out))
 }
-fn y_swapcase(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn y_swapcase(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = sym(&recv).unwrap_or_default();
     Ok(Value::symbol(
         s.chars()
@@ -2322,7 +2718,12 @@ fn y_swapcase(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<P
 fn y_succ(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     Ok(Value::symbol(succ_string(&sym(&recv).unwrap_or_default())))
 }
-fn y_to_proc(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn y_to_proc(
+    _interp: &mut Interp,
+    recv: Value,
+    _a: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let name = sym(&recv).unwrap_or_default();
     let p = crate::value::ProcObj::native(Rc::new(move |interp: &mut Interp, args: Vec<Value>| {
         let target = args.first().cloned().unwrap_or(Value::Nil);
@@ -2330,7 +2731,12 @@ fn y_to_proc(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<Pr
     }));
     Ok(Value::Proc(p))
 }
-fn y_index(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn y_index(
+    _interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = sym(&recv).unwrap_or_default();
     let chars: Vec<char> = s.chars().collect();
     match arg(&args, 0) {
@@ -2345,7 +2751,12 @@ fn y_index(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
         _ => Ok(Value::Nil),
     }
 }
-fn y_casecmp(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn y_casecmp(
+    _interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = sym(&recv).unwrap_or_default().to_lowercase();
     let b = match arg(&args, 0) {
         Value::Symbol(s) => s.to_lowercase(),
@@ -2358,10 +2769,17 @@ fn y_casecmp(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<
         std::cmp::Ordering::Greater => 1,
     }))
 }
-fn y_casecmp_p(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn y_casecmp_p(
+    _interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let r = y_casecmp(_interp, recv, args, _b)?;
     Ok(Value::Bool(matches!(r, Value::Int(0))))
 }
 fn y_empty(_interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    Ok(Value::Bool(sym(&recv).map(|s| s.is_empty()).unwrap_or(false)))
+    Ok(Value::Bool(
+        sym(&recv).map(|s| s.is_empty()).unwrap_or(false),
+    ))
 }

@@ -6,13 +6,14 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use super::{
-    arg, compare, defs, each_entries, enum_find, enum_map, enum_select, int, need_block,
-    opt_int, ordering_of, sort_values, string_arg,
+    arg, compare, defs, each_entries, enum_find, enum_map, enum_select, int, need_block, opt_int,
+    ordering_of, sort_values, string_arg,
 };
-use crate::interp::{apply_vis, Flow, Interp};
+use crate::interp::{Flow, Interp, apply_vis};
 use crate::runtime::Runtime;
 use crate::value::{
-    new_class, Class, ExObj, ExVal, Method, ObjObj, ProcKind, ProcObj, RangeObj, RtResult, Value, Vis,
+    Class, ExObj, ExVal, Method, ObjObj, ProcKind, ProcObj, RangeObj, RtResult, Value, Vis,
+    new_class,
 };
 
 pub fn install(rt: &mut Runtime) {
@@ -312,7 +313,12 @@ pub fn install(rt: &mut Runtime) {
 
 // ----- Kernel ------------------------------------------------------------
 
-fn k_puts(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_puts(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if args.is_empty() {
         interp.write_out("\n");
         return Ok(Value::Nil);
@@ -341,7 +347,12 @@ fn puts_value(interp: &mut Interp, v: &Value) -> Result<(), Flow> {
     Ok(())
 }
 
-fn k_print(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_print(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     for a in &args {
         let s = interp.to_s_value(a)?;
         interp.write_out(&s);
@@ -362,7 +373,12 @@ fn k_p(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcOb
     })
 }
 
-fn k_warn(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_warn(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     for a in &args {
         let s = interp.to_s_value(a)?;
         interp.write_out(&s);
@@ -371,7 +387,12 @@ fn k_warn(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
     Ok(Value::Nil)
 }
 
-fn k_raise(interp: &mut Interp, _recv: Value, mut args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_raise(
+    interp: &mut Interp,
+    _recv: Value,
+    mut args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     // A trailing keyword hash carrying `:cause` is the `cause:` argument.
     let mut explicit_cause: Option<Value> = None;
     if let Some(Value::Hash(h)) = args.last() {
@@ -392,10 +413,9 @@ fn k_raise(interp: &mut Interp, _recv: Value, mut args: Vec<Value>, _b: Option<R
     let ex: ExVal = match args.len() {
         0 => {
             if explicit_cause.is_some() {
-                return Err(interp.raise_exc(
-                    "ArgumentError",
-                    "only cause is given with no arguments",
-                ));
+                return Err(
+                    interp.raise_exc("ArgumentError", "only cause is given with no arguments")
+                );
             }
             match interp.get_bang() {
                 Some(e) => e,
@@ -424,7 +444,7 @@ fn k_raise(interp: &mut Interp, _recv: Value, mut args: Vec<Value>, _b: Option<R
         n => {
             return Err(interp.argument_error(format!(
                 "wrong number of arguments (given {n}, expected 0..2)"
-            )))
+            )));
         }
     };
 
@@ -434,25 +454,39 @@ fn k_raise(interp: &mut Interp, _recv: Value, mut args: Vec<Value>, _b: Option<R
     Err(Flow::Error(Value::Ex(ex)))
 }
 
-fn k_lambda(interp: &mut Interp, _recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_lambda(
+    interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     Ok(Value::Proc(make_lambda(&p)))
 }
 
-fn k_proc(interp: &mut Interp, _recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_proc(
+    interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     Ok(Value::Proc(make_proc(&p)))
 }
 
 fn make_lambda(p: &Rc<ProcObj>) -> Rc<ProcObj> {
-    Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
+    Rc::new(ProcObj {
+        ivars: std::cell::RefCell::new(std::collections::HashMap::new()),
+        singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
         lambda: true,
         kind: clone_kind(&p.kind),
     })
 }
 
 fn make_proc(p: &Rc<ProcObj>) -> Rc<ProcObj> {
-    Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
+    Rc::new(ProcObj {
+        ivars: std::cell::RefCell::new(std::collections::HashMap::new()),
+        singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
         lambda: false,
         kind: clone_kind(&p.kind),
     })
@@ -487,7 +521,12 @@ fn clone_kind(kind: &ProcKind) -> ProcKind {
     }
 }
 
-fn k_loop(interp: &mut Interp, _recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_loop(
+    interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     loop {
         interp.tick()?;
@@ -508,15 +547,30 @@ fn k_loop(interp: &mut Interp, _recv: Value, _args: Vec<Value>, b: Option<Rc<Pro
     }
 }
 
-fn k_block_given(interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_block_given(
+    interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(interp.current_block().is_some()))
 }
 
-fn k_method_name(interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_method_name(
+    interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::symbol(interp.frame().method_name.clone()))
 }
 
-fn k_integer(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_integer(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let v = arg(&args, 0);
     match &v {
         Value::Int(_) => Ok(v),
@@ -552,11 +606,9 @@ fn k_integer(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<
             } else {
                 base
             };
-            let cleaned: String = digits
-                .chars()
-                .filter(|c| *c != '_')
-                .collect::<String>();
-            let cleaned = if radix == 16 && (cleaned.starts_with("0x") || cleaned.starts_with("0X")) {
+            let cleaned: String = digits.chars().filter(|c| *c != '_').collect::<String>();
+            let cleaned = if radix == 16 && (cleaned.starts_with("0x") || cleaned.starts_with("0X"))
+            {
                 cleaned[2..].to_string()
             } else if radix == 2 && (cleaned.starts_with("0b") || cleaned.starts_with("0B")) {
                 cleaned[2..].to_string()
@@ -567,7 +619,9 @@ fn k_integer(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<
             };
             i64::from_str_radix(&cleaned, radix)
                 .map(|n| Value::Int(if neg { -n } else { n }))
-                .map_err(|_| interp.argument_error(format!("invalid value for Integer(): {:?}", txt)))
+                .map_err(|_| {
+                    interp.argument_error(format!("invalid value for Integer(): {:?}", txt))
+                })
         }
         Value::Nil => Err(interp.type_error("can't convert nil into Integer")),
         _ => Err(interp.type_error(format!(
@@ -577,7 +631,12 @@ fn k_integer(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<
     }
 }
 
-fn k_float(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_float(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let v = arg(&args, 0);
     match &v {
         Value::Float(_) => Ok(v),
@@ -589,19 +648,26 @@ fn k_float(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
                 .map_err(|_| interp.argument_error(format!("invalid value for Float(): {:?}", txt)))
         }
         Value::Nil => Err(interp.type_error("can't convert nil into Float")),
-        _ => Err(interp.type_error(format!(
-            "can't convert {} into Float",
-            interp.describe(&v)
-        ))),
+        _ => Err(interp.type_error(format!("can't convert {} into Float", interp.describe(&v)))),
     }
 }
 
-fn k_string(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_string(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let v = arg(&args, 0);
     Ok(Value::string(interp.to_s_value(&v)?))
 }
 
-fn k_array(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_array(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let v = arg(&args, 0);
     match &v {
         Value::Array(_) => Ok(v),
@@ -618,7 +684,12 @@ fn k_array(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
     }
 }
 
-fn k_hash(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_hash(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let v = arg(&args, 0);
     match &v {
         Value::Hash(_) => Ok(v),
@@ -645,51 +716,92 @@ fn k_hash(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
             }
             Ok(Value::Hash(h))
         }
-        _ => Err(interp.type_error(format!(
-            "can't convert {} into Hash",
-            interp.describe(&v)
-        ))),
+        _ => Err(interp.type_error(format!("can't convert {} into Hash", interp.describe(&v)))),
     }
 }
 
-fn k_format(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_format(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let fmt = string_arg(interp, &args, 0)?;
-    let rest = if args.len() > 1 { args[1..].to_vec() } else { Vec::new() };
+    let rest = if args.len() > 1 {
+        args[1..].to_vec()
+    } else {
+        Vec::new()
+    };
     let s = crate::builtins::string::sprintf(interp, &fmt, &rest)?;
     Ok(Value::string(s))
 }
 
-fn k_printf(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_printf(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let v = k_format(interp, recv, args, b)?;
     let s = interp.to_s_value(&v)?;
     interp.write_out(&s);
     Ok(Value::Nil)
 }
 
-fn k_require(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_require(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(false))
 }
 
-fn k_nil(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_nil(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Nil)
 }
 
-fn gc_stat(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn gc_stat(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::hash(vec![
         (Value::symbol("debt"), Value::Int(0)),
         (Value::symbol("count"), Value::Int(0)),
     ]))
 }
 
-fn k_encoding(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_encoding(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::string("UTF-8"))
 }
 
-fn k_caller(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_caller(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::array(Vec::new()))
 }
 
-fn k_rand(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_rand(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let n = match args.first() {
         None | Some(Value::Nil) => None,
         Some(_) => Some(int(interp, &args, 0)?),
@@ -697,7 +809,12 @@ fn k_rand(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
     let raw: u64 = {
         // xorshift seeded from time and address; engines that need
         // reproducibility can use Kernel#srand.
-        let seed = interp.rt.borrow().globals.get("$__rand_state").and_then(|v| v.as_i64());
+        let seed = interp
+            .rt
+            .borrow()
+            .globals
+            .get("$__rand_state")
+            .and_then(|v| v.as_i64());
         let mut x = seed.unwrap_or(0x2545F4914F6CDD1D) as u64;
         x ^= x << 13;
         x ^= x >> 7;
@@ -722,7 +839,12 @@ fn k_rand(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
     }
 }
 
-fn k_srand(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_srand(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let seed = opt_int(interp, &args, 0, 0)?;
     interp
         .rt
@@ -753,7 +875,12 @@ fn same_value(a: &Value, b: &Value) -> bool {
     }
 }
 
-pub fn o_eq(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+pub fn o_eq(
+    _interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     // `Object#==` is identity; subclasses override it for value semantics.
     Ok(Value::Bool(same_value(&recv, &arg(&args, 0))))
 }
@@ -764,14 +891,24 @@ fn o_neq(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcO
     Ok(Value::Bool(!interp.eq(&recv, &other)?))
 }
 
-fn o_not_match(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_not_match(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     // `!~` is allocated on Object as the negation of `=~`; a type (or a
     // singleton) that defines `=~` is reached through it.
     let r = interp.send(recv, "=~", args, None)?;
     Ok(Value::Bool(!r.truthy()))
 }
 
-fn o_case_eq(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_case_eq(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let other = arg(&args, 0);
     Ok(Value::Bool(interp.eq(&recv, &other)?))
 }
@@ -781,23 +918,50 @@ fn o_eql(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Proc
     Ok(Value::Bool(same_value(&recv, &arg(&args, 0))))
 }
 
-fn o_equal(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_equal(
+    _interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(same_value(&recv, &arg(&args, 0))))
 }
 
-fn o_hash(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_hash(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Int((interp.object_id(&recv) & 0x3fff_ffff) as i64))
 }
 
-fn o_object_id(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    Ok(Value::Int((interp.object_id(&recv) & 0x7fff_ffff_ffff) as i64))
+fn o_object_id(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
+    Ok(Value::Int(
+        (interp.object_id(&recv) & 0x7fff_ffff_ffff) as i64,
+    ))
 }
 
-fn o_initialize(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_initialize(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Nil)
 }
 
-fn o_to_s(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_to_s(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     // Build the default representation directly. Calling `interp.to_s_value`
     // for an Obj would dispatch back to `Object#to_s` and recurse forever.
     let s = match &recv {
@@ -813,7 +977,12 @@ fn o_to_s(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<Pro
     Ok(Value::string(s))
 }
 
-fn o_inspect(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_inspect(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let s = match &recv {
         Value::Obj(o) => {
             if same_value(&recv, &interp.rt.borrow().main) {
@@ -827,12 +996,22 @@ fn o_inspect(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<
     Ok(Value::string(s))
 }
 
-fn o_class(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_class(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let c = interp.rt.borrow().class_of(&recv);
     Ok(Value::Class(c))
 }
 
-fn o_nil_p(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_nil_p(
+    _interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(recv.is_nil()))
 }
 
@@ -844,7 +1023,12 @@ fn o_is_a(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Proc
     }
 }
 
-fn o_instance_of(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_instance_of(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let target = arg(&args, 0);
     match target {
         Value::Class(c) => {
@@ -855,7 +1039,12 @@ fn o_instance_of(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<
     }
 }
 
-fn o_respond_to(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_respond_to(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if args.is_empty() || args.len() > 2 {
         return Err(interp.argument_error(format!(
             "wrong number of arguments (given {}, expected 1..2)",
@@ -872,8 +1061,7 @@ fn o_respond_to(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<R
     // private names or it is public. Anything else -- missing, private when not
     // asked for -- is offered to #respond_to_missing?.
     let reachable = interp.respond_to(&recv, &name)
-        && (include_private
-            || interp.rt.borrow().method_visibility(&recv, &name) == Vis::Public);
+        && (include_private || interp.rt.borrow().method_visibility(&recv, &name) == Vis::Public);
     if reachable {
         return Ok(Value::Bool(true));
     }
@@ -889,11 +1077,21 @@ fn o_respond_to(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<R
     Ok(Value::Bool(false))
 }
 
-fn o_respond_to_missing(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_respond_to_missing(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(false))
 }
 
-fn o_method_missing(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_method_missing(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let name = match args.first() {
         Some(Value::Symbol(s)) => s.to_string(),
         Some(Value::Str(s)) => s.borrow().s.clone(),
@@ -919,15 +1117,30 @@ fn o_send(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcO
     interp.send(recv, &name, args[1..].to_vec(), b)
 }
 
-fn o_freeze(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_freeze(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     super::freeze_value(interp, &recv)
 }
 
-fn o_frozen(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_frozen(
+    _interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(super::is_frozen(&recv)))
 }
 
-fn o_uplus(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_uplus(
+    _interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(recv)
 }
 
@@ -935,14 +1148,20 @@ fn o_dup(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<Proc
     dup_value(interp, &recv, false)
 }
 
-fn o_clone(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_clone(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     dup_value(interp, &recv, true)
 }
 
 fn dup_value(interp: &mut Interp, recv: &Value, keep_frozen: bool) -> RtResult {
     let _ = interp;
     Ok(match recv {
-        Value::Str(s) => Value::Str(Rc::new(RefCell::new(crate::value::StrObj { ivars: s.borrow().ivars.clone(),
+        Value::Str(s) => Value::Str(Rc::new(RefCell::new(crate::value::StrObj {
+            ivars: s.borrow().ivars.clone(),
             s: s.borrow().s.clone(),
             frozen: keep_frozen && s.borrow().frozen,
             class: s.borrow().class.clone(),
@@ -953,7 +1172,8 @@ fn dup_value(interp: &mut Interp, recv: &Value, keep_frozen: bool) -> RtResult {
             },
             bytes: s.borrow().bytes.clone(),
         }))),
-        Value::Array(a) => Value::Array(Rc::new(RefCell::new(crate::value::ArrayObj { ivars: a.borrow().ivars.clone(),
+        Value::Array(a) => Value::Array(Rc::new(RefCell::new(crate::value::ArrayObj {
+            ivars: a.borrow().ivars.clone(),
             elems: a.borrow().elems.clone(),
             frozen: keep_frozen && a.borrow().frozen,
             class: a.borrow().class.clone(),
@@ -968,7 +1188,8 @@ fn dup_value(interp: &mut Interp, recv: &Value, keep_frozen: bool) -> RtResult {
             compare_by_identity: false,
             singleton_methods: std::collections::HashMap::new(),
         }))),
-        Value::Obj(o) => Value::Obj(Rc::new(RefCell::new(ObjObj { frozen: keep_frozen && o.borrow().frozen,
+        Value::Obj(o) => Value::Obj(Rc::new(RefCell::new(ObjObj {
+            frozen: keep_frozen && o.borrow().frozen,
             class: o.borrow().class.clone(),
             ivars: o.borrow().ivars.clone(),
             singleton_methods: if keep_frozen {
@@ -1004,7 +1225,12 @@ fn o_then(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<Proc
     interp.invoke_block(&p, vec![recv])
 }
 
-fn o_instance_variables(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_instance_variables(
+    _interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let names: Vec<String> = match &recv {
         Value::Obj(o) => o.borrow().ivars.keys().cloned().collect(),
         Value::Str(s) => s.borrow().ivars.keys().cloned().collect(),
@@ -1040,17 +1266,32 @@ fn ivar_name(interp: &mut Interp, args: &[Value]) -> Result<String, Flow> {
     }
 }
 
-fn o_ivar_get(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_ivar_get(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let name = ivar_name(interp, &args)?;
     Ok(interp.get_ivar(&recv, &name))
 }
 
-fn o_ivar_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_ivar_set(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let name = ivar_name(interp, &args)?;
     interp.set_ivar(&recv, &name, arg(&args, 1))
 }
 
-fn o_remove_ivar(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn o_remove_ivar(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let name = ivar_name(interp, &args)?;
     super::check_writable(interp, &recv)?;
     let removed = match &recv {
@@ -1064,51 +1305,98 @@ fn o_remove_ivar(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<
     };
     match removed {
         Some(v) => Ok(v),
-        None => Err(interp.raise_exc(
-            "NameError",
-            format!("instance variable {name} not defined"),
-        )),
+        None => Err(interp.raise_exc("NameError", format!("instance variable {name} not defined"))),
     }
 }
 
 // ----- nil/true/false ----------------------------------------------------
 
-fn n_true(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn n_true(
+    _interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(recv.is_nil()))
 }
 
-fn n_to_s(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn n_to_s(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::string(""))
 }
-fn n_inspect(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn n_inspect(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::string("nil"))
 }
-fn n_to_a(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn n_to_a(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::array(Vec::new()))
 }
-fn n_to_h(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn n_to_h(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::hash(Vec::new()))
 }
-fn n_to_i(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn n_to_i(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Int(0))
 }
-fn n_to_f(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn n_to_f(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Float(0.0))
 }
-fn n_and(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn n_and(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(false))
 }
 fn n_or(_interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     Ok(Value::Bool(arg(&args, 0).truthy()))
 }
-fn n_xor(_interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn n_xor(
+    _interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(arg(&args, 0).truthy()))
 }
 fn n_eq(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     Ok(Value::Bool(same_value(&recv, &arg(&args, 0))))
 }
 
-fn b_to_s(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn b_to_s(
+    _interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::string(if recv.truthy() { "true" } else { "false" }))
 }
 fn b_and(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
@@ -1120,7 +1408,12 @@ fn b_or(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcO
 fn b_xor(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     Ok(Value::Bool(recv.truthy() ^ arg(&args, 0).truthy()))
 }
-fn b_not(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn b_not(
+    _interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(!recv.truthy()))
 }
 fn b_eq(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
@@ -1129,12 +1422,21 @@ fn b_eq(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcO
 
 // ----- Module / Class ----------------------------------------------------
 
-fn m_name(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_name(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     match recv {
         Value::Class(c) => {
             let name = c.borrow().name.clone();
             if name.is_empty() {
-                let kind = if c.borrow().is_module { "Module" } else { "Class" };
+                let kind = if c.borrow().is_module {
+                    "Module"
+                } else {
+                    "Class"
+                };
                 Ok(Value::string(format!(
                     "#<{}:0x{:x}>",
                     kind,
@@ -1148,7 +1450,12 @@ fn m_name(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<Pro
     }
 }
 
-fn m_module_dup(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_module_dup(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let src = match &recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("dup called on non-module")),
@@ -1175,7 +1482,12 @@ fn m_module_dup(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<
     Ok(Value::Class(copy))
 }
 
-fn m_include(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_include(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if let Value::Class(c) = &recv {
         if c.borrow().frozen {
             return Err(interp.raise_exc("FrozenError", "can't modify frozen module"));
@@ -1199,7 +1511,12 @@ fn m_include(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<P
     Ok(recv)
 }
 
-fn m_prepend(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_prepend(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if let Value::Class(c) = &recv {
         if c.borrow().frozen {
             return Err(interp.raise_exc("FrozenError", "can't modify frozen module"));
@@ -1223,7 +1540,12 @@ fn m_prepend(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<P
     Ok(recv)
 }
 
-fn m_undef_method(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_undef_method(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let class = match &recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("undef_method called on non-class")),
@@ -1247,7 +1569,12 @@ fn m_undef_method(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option
     Ok(recv)
 }
 
-fn m_remove_method(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_remove_method(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let class = match &recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("remove_method called on non-class")),
@@ -1268,15 +1595,30 @@ fn m_remove_method(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Optio
     Ok(recv)
 }
 
-fn m_private_class_method(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_private_class_method(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     set_class_method_visibility(interp, recv, args, Vis::Private)
 }
 
-fn m_public_class_method(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_public_class_method(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     set_class_method_visibility(interp, recv, args, Vis::Public)
 }
 
-fn set_class_method_visibility(interp: &mut Interp, recv: Value, args: Vec<Value>, vis: Vis) -> RtResult {
+fn set_class_method_visibility(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    vis: Vis,
+) -> RtResult {
     let class = match &recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("class method visibility called on non-class")),
@@ -1308,7 +1650,12 @@ fn set_class_method_visibility(interp: &mut Interp, recv: Value, args: Vec<Value
     Ok(recv)
 }
 
-fn m_append_features(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_append_features(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     match (&recv, arg(&args, 0)) {
         (Value::Class(m), Value::Class(base)) => {
             interp.rt.borrow_mut().include_module(&base, m);
@@ -1318,7 +1665,12 @@ fn m_append_features(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Opt
     }
 }
 
-fn m_prepend_features(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_prepend_features(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     match (&recv, arg(&args, 0)) {
         (Value::Class(m), Value::Class(base)) => {
             if !interp.rt.borrow_mut().prepend_module(&base, m) {
@@ -1330,7 +1682,12 @@ fn m_prepend_features(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Op
     }
 }
 
-fn m_extend_object(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_extend_object(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let m = match &recv {
         Value::Class(m) => m.clone(),
         _ => return Err(interp.type_error("extend_object: expected Module")),
@@ -1357,11 +1714,21 @@ fn m_extend_object(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Optio
     Ok(recv)
 }
 
-fn m_noop(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_noop(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Nil)
 }
 
-fn k_extend(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_extend(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     super::check_writable(interp, &recv)?;
     for a in args {
         let m = match a {
@@ -1379,10 +1746,17 @@ fn k_extend(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
     Ok(recv)
 }
 
-fn k_instance_eval(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn k_instance_eval(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     let dclass = interp.rt.borrow().class_of(&recv);
-    let reclassed = Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
+    let reclassed = Rc::new(ProcObj {
+        ivars: std::cell::RefCell::new(std::collections::HashMap::new()),
+        singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
         lambda: p.lambda,
         kind: match &p.kind {
             ProcKind::Ruby {
@@ -1405,9 +1779,7 @@ fn k_instance_eval(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Optio
                 super_name: super_name.clone(),
                 super_class: super_class.clone(),
                 singleton_for: Some(recv.clone()),
-                const_scope: const_scope
-                    .clone()
-                    .or_else(|| Some(defining_class.clone())),
+                const_scope: const_scope.clone().or_else(|| Some(defining_class.clone())),
             },
             ProcKind::Native(f) => ProcKind::Native(f.clone()),
         },
@@ -1418,17 +1790,30 @@ fn k_instance_eval(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Optio
     r
 }
 
-fn m_ancestors(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_ancestors(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     match &recv {
         Value::Class(c) => {
             let ancestors = interp.rt.borrow().ancestors(c);
-            Ok(Value::array(ancestors.into_iter().map(Value::Class).collect()))
+            Ok(Value::array(
+                ancestors.into_iter().map(Value::Class).collect(),
+            ))
         }
         _ => Err(interp.type_error("ancestors called on non-class")),
     }
 }
 
-fn attr_def(interp: &mut Interp, recv: &Value, args: &[Value], reader: bool, writer: bool) -> RtResult {
+fn attr_def(
+    interp: &mut Interp,
+    recv: &Value,
+    args: &[Value],
+    reader: bool,
+    writer: bool,
+) -> RtResult {
     let class = match recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("attr_* called on non-class")),
@@ -1473,10 +1858,8 @@ fn attr_def(interp: &mut Interp, recv: &Value, args: &[Value], reader: bool, wri
                     .insert(name.clone(), Method::AttrReader(format!("@{name}")));
             }
             if writer {
-                c.singleton_methods.insert(
-                    format!("{name}="),
-                    Method::AttrWriter(format!("@{name}")),
-                );
+                c.singleton_methods
+                    .insert(format!("{name}="), Method::AttrWriter(format!("@{name}")));
             }
         } else {
             if reader {
@@ -1484,10 +1867,8 @@ fn attr_def(interp: &mut Interp, recv: &Value, args: &[Value], reader: bool, wri
                     .insert(name.clone(), Method::AttrReader(format!("@{name}")));
             }
             if writer {
-                c.methods.insert(
-                    format!("{name}="),
-                    Method::AttrWriter(format!("@{name}")),
-                );
+                c.methods
+                    .insert(format!("{name}="), Method::AttrWriter(format!("@{name}")));
             }
         }
         if reader {
@@ -1515,13 +1896,28 @@ fn valid_attr_name(name: &str) -> bool {
     chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-fn m_attr_reader(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_attr_reader(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     attr_def(interp, &recv, &args, true, false)
 }
-fn m_attr_writer(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_attr_writer(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     attr_def(interp, &recv, &args, false, true)
 }
-fn m_attr_accessor(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_attr_accessor(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     attr_def(interp, &recv, &args, true, true)
 }
 
@@ -1532,13 +1928,11 @@ fn const_name(interp: &mut Interp, v: &Value) -> Result<String, Flow> {
         _ => return Err(interp.type_error("constant name must be a Symbol or String")),
     };
     let ok = !n.is_empty()
-        && n.trim_start_matches("::")
-            .split("::")
-            .all(|seg| {
-                let mut chars = seg.chars();
-                matches!(chars.next(), Some(c) if c.is_ascii_uppercase())
-                    && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
-            });
+        && n.trim_start_matches("::").split("::").all(|seg| {
+            let mut chars = seg.chars();
+            matches!(chars.next(), Some(c) if c.is_ascii_uppercase())
+                && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        });
     if !ok {
         return Err(interp.raise_exc("NameError", format!("wrong constant name {n}")));
     }
@@ -1609,7 +2003,12 @@ fn resolve_const_path(
     Ok(Some(val))
 }
 
-fn m_remove_const(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_remove_const(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let class = match &recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("remove_const called on non-class")),
@@ -1635,7 +2034,12 @@ fn const_vis_name(interp: &mut Interp, v: &Value) -> Result<String, Flow> {
     }
 }
 
-fn m_private_constant(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_private_constant(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let class = match &recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("private_constant called on non-module")),
@@ -1653,7 +2057,12 @@ fn m_private_constant(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Op
     Ok(recv)
 }
 
-fn m_public_constant(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_public_constant(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let class = match &recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("public_constant called on non-module")),
@@ -1671,7 +2080,12 @@ fn m_public_constant(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Opt
     Ok(recv)
 }
 
-fn m_deprecate_constant(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_deprecate_constant(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let class = match &recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("deprecate_constant called on non-module")),
@@ -1689,7 +2103,12 @@ fn m_deprecate_constant(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: 
     Ok(recv)
 }
 
-fn m_module_function(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_module_function(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let class = match &recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("module_function called on non-class")),
@@ -1718,9 +2137,7 @@ fn m_module_function(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Opt
                 c.protected_methods.remove(&name);
                 out.push(a.clone());
             }
-            None => {
-                return Err(interp.raise_exc("NameError", format!("undefined method `{name}'")))
-            }
+            None => return Err(interp.raise_exc("NameError", format!("undefined method `{name}'"))),
         }
     }
     Ok(if out.len() == 1 {
@@ -1730,7 +2147,12 @@ fn m_module_function(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Opt
     })
 }
 
-fn m_const_defined(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_const_defined(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let name = const_name(interp, &arg(&args, 0))?;
     let inherit = args.get(1).map(Value::truthy).unwrap_or(true);
     match &recv {
@@ -1741,7 +2163,12 @@ fn m_const_defined(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Optio
     }
 }
 
-fn m_const_get(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_const_get(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let name = const_name(interp, &arg(&args, 0))?;
     let inherit = args.get(1).map(Value::truthy).unwrap_or(true);
     let base = match &recv {
@@ -1759,12 +2186,7 @@ fn m_const_get(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
         .to_string();
     let base_val = Value::Class(base);
     if interp.respond_to(&base_val, "const_missing") {
-        let v = interp.send(
-            base_val,
-            "const_missing",
-            vec![Value::symbol(first)],
-            None,
-        )?;
+        let v = interp.send(base_val, "const_missing", vec![Value::symbol(first)], None)?;
         let rest: Vec<&str> = name
             .trim_start_matches("::")
             .split("::")
@@ -1793,22 +2215,23 @@ fn m_const_get(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
                     val = other;
                 }
                 None => {
-                    return Err(interp.raise_exc(
-                        "NameError",
-                        format!("uninitialized constant {name}"),
-                    ))
+                    return Err(
+                        interp.raise_exc("NameError", format!("uninitialized constant {name}"))
+                    );
                 }
             }
         }
         return Ok(val);
     }
-    Err(interp.raise_exc(
-        "NameError",
-        format!("uninitialized constant {name}"),
-    ))
+    Err(interp.raise_exc("NameError", format!("uninitialized constant {name}")))
 }
 
-fn m_const_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_const_set(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let name = const_name(interp, &arg(&args, 0))?;
     let val = arg(&args, 1);
     match &recv {
@@ -1823,13 +2246,20 @@ fn m_const_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
     }
 }
 
-fn m_class_eval(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_class_eval(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let class = match &recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("class_eval called on non-class")),
     };
     let p = need_block(interp, &b)?;
-    let reclassed = Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
+    let reclassed = Rc::new(ProcObj {
+        ivars: std::cell::RefCell::new(std::collections::HashMap::new()),
+        singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
         lambda: p.lambda,
         kind: match &p.kind {
             ProcKind::Ruby {
@@ -1852,9 +2282,7 @@ fn m_class_eval(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<R
                 super_name: super_name.clone(),
                 super_class: super_class.clone(),
                 singleton_for: None,
-                const_scope: const_scope
-                    .clone()
-                    .or_else(|| Some(defining_class.clone())),
+                const_scope: const_scope.clone().or_else(|| Some(defining_class.clone())),
             },
             ProcKind::Native(f) => ProcKind::Native(f.clone()),
         },
@@ -1865,7 +2293,12 @@ fn m_class_eval(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<R
     r
 }
 
-fn m_define_method(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_define_method(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let class = match &recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("define_method called on non-class")),
@@ -1895,12 +2328,18 @@ fn m_define_method(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option
         return Err(interp.raise_exc("FrozenError", "can't modify frozen class/module"));
     }
     if let Some(Value::Class(target)) = &lex_target {
-        target.borrow_mut().singleton_methods.insert(name.clone(), Method::Proc(p));
+        target
+            .borrow_mut()
+            .singleton_methods
+            .insert(name.clone(), Method::Proc(p));
         let vis = interp.current_vis(true);
         let mut c = target.borrow_mut();
         apply_vis(&mut c, true, &name, vis);
     } else if let Some(Value::Obj(target)) = &lex_target {
-        target.borrow_mut().singleton_methods.insert(name.clone(), Method::Proc(p));
+        target
+            .borrow_mut()
+            .singleton_methods
+            .insert(name.clone(), Method::Proc(p));
     } else {
         let in_body = interp
             .frames
@@ -1911,11 +2350,13 @@ fn m_define_method(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option
         if module_function {
             let mut c = class.borrow_mut();
             c.methods.insert(name.clone(), Method::Proc(p.clone()));
-            c.singleton_methods
-                .insert(name.clone(), Method::Proc(p));
+            c.singleton_methods.insert(name.clone(), Method::Proc(p));
             c.private_methods.insert(name.clone());
         } else {
-            class.borrow_mut().methods.insert(name.clone(), Method::Proc(p));
+            class
+                .borrow_mut()
+                .methods
+                .insert(name.clone(), Method::Proc(p));
             let vis = if in_body {
                 interp.current_vis(false)
             } else {
@@ -1932,7 +2373,12 @@ fn m_define_method(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option
     Ok(Value::symbol(""))
 }
 
-fn m_instance_methods(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_instance_methods(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     match &recv {
         Value::Class(c) => {
             let mut names = Vec::new();
@@ -1949,7 +2395,12 @@ fn m_instance_methods(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: O
     }
 }
 
-fn m_method_defined(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_method_defined(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if args.is_empty() || args.len() > 2 {
         return Err(interp.argument_error(format!(
             "wrong number of arguments (given {}, expected 1..2)",
@@ -1985,7 +2436,12 @@ fn m_method_defined(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Opti
     }
 }
 
-fn m_alias_method(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_alias_method(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let class = match &recv {
         Value::Class(c) => c.clone(),
         _ => return Err(interp.type_error("alias_method called on non-class")),
@@ -2005,10 +2461,7 @@ fn m_alias_method(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option
     };
     let singleton_target = interp.frames.last().and_then(|f| f.singleton_for.clone());
     let (found, target_class) = match &singleton_target {
-        Some(Value::Class(c)) => (
-            interp.rt.borrow().find_singleton_method(c, &old),
-            c.clone(),
-        ),
+        Some(Value::Class(c)) => (interp.rt.borrow().find_singleton_method(c, &old), c.clone()),
         _ => (
             interp.rt.borrow().lookup_method(&class, &old),
             class.clone(),
@@ -2016,9 +2469,7 @@ fn m_alias_method(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option
     };
     let m = match found {
         Some(m) => m,
-        None => {
-            return Err(interp.raise_exc("NameError", format!("undefined method `{old}'")))
-        }
+        None => return Err(interp.raise_exc("NameError", format!("undefined method `{old}'"))),
     };
     if matches!(&singleton_target, Some(Value::Class(_))) {
         target_class
@@ -2039,15 +2490,30 @@ fn m_alias_method(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option
     Ok(Value::symbol(new))
 }
 
-fn m_private(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_private(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     set_visibility(interp, recv, args, Vis::Private)
 }
 
-fn m_public(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_public(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     set_visibility(interp, recv, args, Vis::Public)
 }
 
-fn m_protected(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_protected(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     set_visibility(interp, recv, args, Vis::Protected)
 }
 
@@ -2100,10 +2566,10 @@ fn set_visibility(interp: &mut Interp, recv: Value, args: Vec<Value>, vis: Vis) 
                         let rt = interp.rt.borrow();
                         rt.find_method(&class, &name)
                     };
-                    if let Some((m, owner)) = inherited {
-                        if !Rc::ptr_eq(&owner, &class) {
-                            class.borrow_mut().methods.insert(name.clone(), m);
-                        }
+                    if let Some((m, owner)) = inherited
+                        && !Rc::ptr_eq(&owner, &class)
+                    {
+                        class.borrow_mut().methods.insert(name.clone(), m);
                     }
                 }
             }
@@ -2119,7 +2585,12 @@ fn set_visibility(interp: &mut Interp, recv: Value, args: Vec<Value>, vis: Vis) 
     })
 }
 
-fn m_include_p(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_include_p(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     match (&recv, arg(&args, 0)) {
         (Value::Class(c), Value::Class(m)) => Ok(Value::Bool(
             interp
@@ -2133,7 +2604,12 @@ fn m_include_p(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
     }
 }
 
-fn m_case_eq(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn m_case_eq(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     match (&recv, arg(&args, 0)) {
         (Value::Class(c), v) => Ok(Value::Bool(interp.rt.borrow().is_a(&v, c))),
         _ => Err(interp.type_error("=== called on non-class")),
@@ -2157,12 +2633,7 @@ fn c_new(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcOb
         {
             let sup_val = Value::Class(sup);
             if interp.respond_to(&sup_val, "inherited") {
-                interp.send(
-                    sup_val,
-                    "inherited",
-                    vec![Value::Class(c.clone())],
-                    None,
-                )?;
+                interp.send(sup_val, "inherited", vec![Value::Class(c.clone())], None)?;
             }
         }
         if let Some(p) = b {
@@ -2218,7 +2689,9 @@ fn c_new(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcOb
                 )));
             }
             if !args.is_empty() && b.is_some() {
-                return Err(interp.argument_error("wrong number of arguments (given 1, expected 0)"));
+                return Err(
+                    interp.argument_error("wrong number of arguments (given 1, expected 0)")
+                );
             }
             let h = Rc::new(RefCell::new(crate::value::HashObj {
                 entries: Vec::new(),
@@ -2258,21 +2731,40 @@ fn c_new(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcOb
             Some(p) => Ok(Value::Proc(p)),
             None => Err(interp.argument_error("tried to create Proc object without a block")),
         },
-        "Exception" | "StandardError" | "RuntimeError" | "ArgumentError" | "TypeError"
-        | "NameError" | "NoMethodError" | "ZeroDivisionError" | "IndexError" | "KeyError"
-        | "RangeError" | "StopIteration" | "FrozenError" | "NotImplementedError"
-        | "LocalJumpError" | "IOError" | "SystemCallError" | "ScriptError" | "SyntaxError"
-        | "EncodingError" | "FloatDomainError" | "RegexpError" | "NoMemoryError"
-        | "SystemExit" | "SystemStackError" => {
+        "Exception"
+        | "StandardError"
+        | "RuntimeError"
+        | "ArgumentError"
+        | "TypeError"
+        | "NameError"
+        | "NoMethodError"
+        | "ZeroDivisionError"
+        | "IndexError"
+        | "KeyError"
+        | "RangeError"
+        | "StopIteration"
+        | "FrozenError"
+        | "NotImplementedError"
+        | "LocalJumpError"
+        | "IOError"
+        | "SystemCallError"
+        | "ScriptError"
+        | "SyntaxError"
+        | "EncodingError"
+        | "FloatDomainError"
+        | "RegexpError"
+        | "NoMemoryError"
+        | "SystemExit"
+        | "SystemStackError" => {
             let msg = match args.first() {
                 None | Some(Value::Nil) => String::new(),
                 Some(v) => interp.to_s_value(v)?,
             };
             let ex = ExObj::new(class.clone(), msg);
-            if class.borrow().name == "NameError" {
-                if let Some(n) = args.get(1) {
-                    ex.borrow_mut().ivars.insert("@name".to_string(), n.clone());
-                }
+            if class.borrow().name == "NameError"
+                && let Some(n) = args.get(1)
+            {
+                ex.borrow_mut().ivars.insert("@name".to_string(), n.clone());
             }
             if let Some(p) = b {
                 let _ = p;
@@ -2318,7 +2810,8 @@ fn c_new(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcOb
                 }
                 return Ok(val);
             }
-            let obj = Rc::new(RefCell::new(ObjObj { frozen: false,
+            let obj = Rc::new(RefCell::new(ObjObj {
+                frozen: false,
                 class: class.clone(),
                 ivars: HashMap::new(),
                 singleton_methods: HashMap::new(),
@@ -2333,7 +2826,9 @@ fn c_new(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcOb
 }
 
 fn reclass_proc(p: &Rc<ProcObj>, self_val: Value, class: Class) -> Rc<ProcObj> {
-    Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
+    Rc::new(ProcObj {
+        ivars: std::cell::RefCell::new(std::collections::HashMap::new()),
+        singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
         lambda: p.lambda,
         kind: match &p.kind {
             ProcKind::Ruby {
@@ -2356,16 +2851,19 @@ fn reclass_proc(p: &Rc<ProcObj>, self_val: Value, class: Class) -> Rc<ProcObj> {
                 super_name: super_name.clone(),
                 super_class: super_class.clone(),
                 singleton_for: None,
-                const_scope: const_scope
-                    .clone()
-                    .or_else(|| Some(defining_class.clone())),
+                const_scope: const_scope.clone().or_else(|| Some(defining_class.clone())),
             },
             ProcKind::Native(f) => ProcKind::Native(f.clone()),
         },
     })
 }
 
-fn c_allocate(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn c_allocate(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     match &recv {
         Value::Class(c) => {
             let name = c.borrow().name.clone();
@@ -2378,7 +2876,8 @@ fn c_allocate(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc
             if matches!(name.as_str(), "String") {
                 return Ok(Value::string(""));
             }
-            Ok(Value::Obj(Rc::new(RefCell::new(ObjObj { frozen: false,
+            Ok(Value::Obj(Rc::new(RefCell::new(ObjObj {
+                frozen: false,
                 class: c.clone(),
                 ivars: HashMap::new(),
                 singleton_methods: HashMap::new(),
@@ -2388,7 +2887,12 @@ fn c_allocate(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc
     }
 }
 
-fn c_superclass(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn c_superclass(
+    _interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     match &recv {
         Value::Class(c) => Ok(match c.borrow().superclass.clone() {
             Some(s) => Value::Class(s),
@@ -2413,16 +2917,24 @@ fn cmp_result(interp: &mut Interp, recv: &Value, other: &Value) -> Result<Orderi
 }
 
 fn cmp_lt(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    Ok(Value::Bool(cmp_result(interp, &recv, &arg(&args, 0))? == Ordering::Less))
+    Ok(Value::Bool(
+        cmp_result(interp, &recv, &arg(&args, 0))? == Ordering::Less,
+    ))
 }
 fn cmp_le(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    Ok(Value::Bool(cmp_result(interp, &recv, &arg(&args, 0))? != Ordering::Greater))
+    Ok(Value::Bool(
+        cmp_result(interp, &recv, &arg(&args, 0))? != Ordering::Greater,
+    ))
 }
 fn cmp_gt(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    Ok(Value::Bool(cmp_result(interp, &recv, &arg(&args, 0))? == Ordering::Greater))
+    Ok(Value::Bool(
+        cmp_result(interp, &recv, &arg(&args, 0))? == Ordering::Greater,
+    ))
 }
 fn cmp_ge(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    Ok(Value::Bool(cmp_result(interp, &recv, &arg(&args, 0))? != Ordering::Less))
+    Ok(Value::Bool(
+        cmp_result(interp, &recv, &arg(&args, 0))? != Ordering::Less,
+    ))
 }
 fn cmp_eq(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let other = arg(&args, 0);
@@ -2432,7 +2944,12 @@ fn cmp_eq(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Proc
     }
     Ok(Value::Bool(ordering_of(interp, &r)? == Ordering::Equal))
 }
-fn cmp_between(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn cmp_between(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let min = arg(&args, 0);
     let max = arg(&args, 1);
     let lo = cmp_result(interp, &recv, &min)? != Ordering::Less;
@@ -2443,7 +2960,12 @@ fn cmp_between(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
     };
     Ok(Value::Bool(lo && hi))
 }
-fn cmp_clamp(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn cmp_clamp(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     if let Value::Range(r) = arg(&args, 0) {
         let lo = cmp_result(interp, &recv, &r.begin)?;
         if lo == Ordering::Less {
@@ -2472,7 +2994,12 @@ fn cmp_clamp(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<P
 
 // ----- Enumerable --------------------------------------------------------
 
-fn e_to_a(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_to_a(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::array(each_entries(interp, &recv)?))
 }
 
@@ -2480,7 +3007,12 @@ fn e_map(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcO
     enum_map(interp, &recv, &b)
 }
 
-fn e_flat_map(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_flat_map(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let mapped = enum_map(interp, &recv, &b)?;
     match mapped {
         Value::Array(a) => {
@@ -2497,18 +3029,28 @@ fn e_flat_map(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<
     }
 }
 
-fn e_select(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_select(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     enum_select(interp, &recv, &b, true)
 }
-fn e_reject(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_reject(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     enum_select(interp, &recv, &b, false)
 }
 fn e_find(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
     let found = enum_find(interp, &recv, &b)?;
-    if found.is_nil() {
-        if let Some(ifnone) = args.first() {
-            return interp.send(ifnone.clone(), "call", Vec::new(), None);
-        }
+    if found.is_nil()
+        && let Some(ifnone) = args.first()
+    {
+        return interp.send(ifnone.clone(), "call", Vec::new(), None);
     }
     Ok(found)
 }
@@ -2531,7 +3073,12 @@ fn e_grep(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcO
     Ok(Value::array(out))
 }
 
-fn e_grep_v(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_grep_v(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let pattern = arg(&args, 0);
     let mut out = Vec::new();
     for e in each_entries(interp, &recv)? {
@@ -2549,7 +3096,12 @@ fn e_grep_v(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<Pro
     Ok(Value::array(out))
 }
 
-fn e_find_index(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_find_index(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let entries = each_entries(interp, &recv)?;
     if let Some(p) = b {
         for (i, e) in entries.iter().enumerate() {
@@ -2572,7 +3124,12 @@ fn e_find_index(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc
     }
 }
 
-fn e_include(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_include(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let needle = arg(&args, 0);
     for e in each_entries(interp, &recv)? {
         if interp.eq(&e, &needle)? {
@@ -2582,7 +3139,12 @@ fn e_include(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<P
     Ok(Value::Bool(false))
 }
 
-fn e_each_with_index(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_each_with_index(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let entries = each_entries(interp, &recv)?;
     let p = match &b {
         Some(p) => p.clone(),
@@ -2593,7 +3155,7 @@ fn e_each_with_index(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Opt
                     .enumerate()
                     .map(|(i, e)| Value::array(vec![e, Value::Int(i as i64)]))
                     .collect(),
-            ))
+            ));
         }
     };
     for (i, e) in entries.into_iter().enumerate() {
@@ -2606,7 +3168,12 @@ fn e_each_with_index(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Opt
     Ok(recv)
 }
 
-fn e_each_with_object(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_each_with_object(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     let obj = arg(&args, 0);
     for e in each_entries(interp, &recv)? {
@@ -2619,7 +3186,12 @@ fn e_each_with_object(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Opt
     Ok(obj)
 }
 
-fn e_inject(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_inject(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let entries = each_entries(interp, &recv)?;
     let mut iter = entries.into_iter();
     let (mut memo, op) = match args.len() {
@@ -2694,7 +3266,12 @@ fn e_max(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcO
     Ok(best.unwrap_or(Value::Nil))
 }
 
-fn e_min_by(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_min_by(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     let mut best: Option<(Value, Value)> = None;
     for e in each_entries(interp, &recv)? {
@@ -2713,7 +3290,12 @@ fn e_min_by(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<Pr
     Ok(best.map(|(e, _)| e).unwrap_or(Value::Nil))
 }
 
-fn e_max_by(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_max_by(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     let mut best: Option<(Value, Value)> = None;
     for e in each_entries(interp, &recv)? {
@@ -2732,7 +3314,12 @@ fn e_max_by(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<Pr
     Ok(best.map(|(e, _)| e).unwrap_or(Value::Nil))
 }
 
-fn e_minmax(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_minmax(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let min = e_min(interp, recv.clone(), Vec::new(), b.clone())?;
     let max = e_max(interp, recv, Vec::new(), b)?;
     Ok(Value::array(vec![min, max]))
@@ -2743,7 +3330,12 @@ fn e_sort(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<Proc
     Ok(Value::array(sort_values(interp, entries, b)?))
 }
 
-fn e_sort_by(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_sort_by(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     let entries = each_entries(interp, &recv)?;
     let mut decorated = Vec::with_capacity(entries.len());
@@ -2839,7 +3431,12 @@ fn e_one(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcO
     Ok(Value::Bool(found == 1))
 }
 
-fn e_first(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_first(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let entries = each_entries(interp, &recv)?;
     if args.is_empty() {
         Ok(entries.into_iter().next().unwrap_or(Value::Nil))
@@ -2878,7 +3475,12 @@ fn e_drop(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Proc
     ))
 }
 
-fn e_take_while(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_take_while(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     let mut out = Vec::new();
     for e in each_entries(interp, &recv)? {
@@ -2890,7 +3492,12 @@ fn e_take_while(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<R
     Ok(Value::array(out))
 }
 
-fn e_drop_while(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_drop_while(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     let mut out = Vec::new();
     let mut dropping = true;
@@ -2906,7 +3513,12 @@ fn e_drop_while(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<R
     Ok(Value::array(out))
 }
 
-fn e_group_by(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_group_by(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     let h = Rc::new(RefCell::new(crate::value::HashObj {
         entries: Vec::new(),
@@ -2931,7 +3543,12 @@ fn e_group_by(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<
     Ok(Value::Hash(h))
 }
 
-fn e_partition(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_partition(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     let mut yes = Vec::new();
     let mut no = Vec::new();
@@ -3004,7 +3621,12 @@ fn e_uniq(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<Proc
     Ok(Value::array(out))
 }
 
-fn e_reverse_each(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_reverse_each(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let p = need_block(interp, &b)?;
     let mut entries = each_entries(interp, &recv)?;
     entries.reverse();
@@ -3018,7 +3640,12 @@ fn e_reverse_each(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option
     Ok(recv)
 }
 
-fn e_each_slice(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_each_slice(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let n = int(interp, &args, 0)?;
     if n <= 0 {
         return Err(interp.argument_error("invalid slice size"));
@@ -3042,7 +3669,12 @@ fn e_each_slice(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc
     }
 }
 
-fn e_each_cons(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_each_cons(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let n = int(interp, &args, 0)?;
     if n <= 0 {
         return Err(interp.argument_error("invalid size"));
@@ -3068,7 +3700,12 @@ fn e_each_cons(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<
     }
 }
 
-fn e_tally(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn e_tally(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let h = Rc::new(RefCell::new(crate::value::HashObj {
         entries: Vec::new(),
         default: None,
@@ -3080,7 +3717,10 @@ fn e_tally(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<Pr
         singleton_methods: std::collections::HashMap::new(),
     }));
     for e in each_entries(interp, &recv)? {
-        let old = interp.hash_get(&h, &e)?.and_then(|v| v.as_i64()).unwrap_or(0);
+        let old = interp
+            .hash_get(&h, &e)?
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0);
         interp.hash_set(&h, e, Value::Int(old + 1))?;
     }
     Ok(Value::Hash(h))
@@ -3106,10 +3746,10 @@ fn e_cycle(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<Proc
             }
         }
         count += 1;
-        if let Some(n) = n {
-            if count >= n {
-                break;
-            }
+        if let Some(n) = n
+            && count >= n
+        {
+            break;
         }
         if entries.is_empty() {
             break;

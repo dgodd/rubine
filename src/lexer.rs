@@ -65,9 +65,9 @@ struct InterpPatch {
 }
 
 const OPS: &[&str] = &[
-    "**=", "<=>", "===", "...", "<<=", ">>=", "&&=", "||=", "!~", "=~", "=>", "->", "::",
-    "&.", "..", "**", "==", "!=", "<=", ">=", "<<", ">>", "&&", "||", "+=", "-=", "*=",
-    "/=", "%=", "&=", "|=", "^=", "::", "?", ":",
+    "**=", "<=>", "===", "...", "<<=", ">>=", "&&=", "||=", "!~", "=~", "=>", "->", "::", "&.",
+    "..", "**", "==", "!=", "<=", ">=", "<<", ">>", "&&", "||", "+=", "-=", "*=", "/=", "%=", "&=",
+    "|=", "^=", "::", "?", ":",
 ];
 
 pub fn tokenize(src: &str) -> Result<Vec<Token>, String> {
@@ -107,14 +107,9 @@ impl Lexer {
     }
 
     fn starts_with(&self, s: &str) -> bool {
-        let mut idx = self.i;
-        for c in s.chars() {
-            if self.chars.get(idx) != Some(&c) {
-                return false;
-            }
-            idx += 1;
-        }
-        true
+        s.chars()
+            .enumerate()
+            .all(|(idx, c)| self.chars.get(self.i + idx) == Some(&c))
     }
 
     fn emit(&mut self, tok: Tok) {
@@ -195,7 +190,8 @@ impl Lexer {
                         self.bump();
                         let name = self.read_ident()?;
                         self.emit(Tok::CVar(format!("@@{name}")));
-                    } else if matches!(self.peek_at(1), Some(c) if c.is_ascii_alphabetic() || c == '_') {
+                    } else if matches!(self.peek_at(1), Some(c) if c.is_ascii_alphabetic() || c == '_')
+                    {
                         self.bump();
                         let name = self.read_ident()?;
                         self.emit(Tok::IVar(format!("@{name}")));
@@ -285,7 +281,10 @@ impl Lexer {
                     if let Some(op) = self.match_op() {
                         self.emit(Tok::Op(op));
                     } else {
-                        return Err(format!("unexpected character {:?} on line {}", c, self.line));
+                        return Err(format!(
+                            "unexpected character {:?} on line {}",
+                            c, self.line
+                        ));
                     }
                 }
             }
@@ -351,12 +350,42 @@ impl Lexer {
             Some(Tok::Newline) => true,
             Some(Tok::Op(op)) => matches!(
                 op.as_str(),
-                "=" | "(" | "[" | "{" | "," | "=>" | "||" | "&&" | "!" | "?" | ":"
-                    | "+=" | "-=" | "*=" | "/=" | "%=" | "||=" | "&&=" | "**=" | "&=" | "|=" | "^="
+                "=" | "("
+                    | "["
+                    | "{"
+                    | ","
+                    | "=>"
+                    | "||"
+                    | "&&"
+                    | "!"
+                    | "?"
+                    | ":"
+                    | "+="
+                    | "-="
+                    | "*="
+                    | "/="
+                    | "%="
+                    | "||="
+                    | "&&="
+                    | "**="
+                    | "&="
+                    | "|="
+                    | "^="
             ),
             Some(Tok::Ident(kw)) => matches!(
                 kw.as_str(),
-                "return" | "then" | "do" | "else" | "elsif" | "when" | "in" | "and" | "or" | "not" | "unless" | "if"
+                "return"
+                    | "then"
+                    | "do"
+                    | "else"
+                    | "elsif"
+                    | "when"
+                    | "in"
+                    | "and"
+                    | "or"
+                    | "not"
+                    | "unless"
+                    | "if"
             ),
             _ => false,
         }
@@ -377,16 +406,69 @@ impl Lexer {
             Some(Tok::Newline) => true,
             Some(Tok::Op(op)) => matches!(
                 op.as_str(),
-                "=" | "(" | "[" | "{" | "," | ";" | "=>" | "||" | "&&" | "!" | "?" | ":"
-                    | "=~" | "!~" | "+=" | "-=" | "*=" | "/=" | "%=" | "||=" | "&&=" | "**="
-                    | "&=" | "|=" | "^=" | "==" | "!=" | "<" | ">" | "<=" | ">=" | "+"
-                    | "-" | "*" | "/" | "%" | "**" | "<<" | ">>" | "&" | "|" | "^"
-                    | ".." | "..."
+                "=" | "("
+                    | "["
+                    | "{"
+                    | ","
+                    | ";"
+                    | "=>"
+                    | "||"
+                    | "&&"
+                    | "!"
+                    | "?"
+                    | ":"
+                    | "=~"
+                    | "!~"
+                    | "+="
+                    | "-="
+                    | "*="
+                    | "/="
+                    | "%="
+                    | "||="
+                    | "&&="
+                    | "**="
+                    | "&="
+                    | "|="
+                    | "^="
+                    | "=="
+                    | "!="
+                    | "<"
+                    | ">"
+                    | "<="
+                    | ">="
+                    | "+"
+                    | "-"
+                    | "*"
+                    | "/"
+                    | "%"
+                    | "**"
+                    | "<<"
+                    | ">>"
+                    | "&"
+                    | "|"
+                    | "^"
+                    | ".."
+                    | "..."
             ),
             Some(Tok::Ident(kw)) => matches!(
                 kw.as_str(),
-                "return" | "then" | "do" | "else" | "elsif" | "when" | "in" | "and" | "or"
-                    | "not" | "unless" | "if" | "while" | "until" | "case" | "rescue" | "yield"
+                "return"
+                    | "then"
+                    | "do"
+                    | "else"
+                    | "elsif"
+                    | "when"
+                    | "in"
+                    | "and"
+                    | "or"
+                    | "not"
+                    | "unless"
+                    | "if"
+                    | "while"
+                    | "until"
+                    | "case"
+                    | "rescue"
+                    | "yield"
             ),
             _ => false,
         }
@@ -621,7 +703,13 @@ impl Lexer {
         }
         // Method-name suffixes are part of the identifier when adjacent.
         if let Some(c) = self.peek() {
-            if (c == '?' || c == '!') && !self.chars.get(self.i + 1).map(|x| *x == '=').unwrap_or(false) {
+            if (c == '?' || c == '!')
+                && !self
+                    .chars
+                    .get(self.i + 1)
+                    .map(|x| *x == '=')
+                    .unwrap_or(false)
+            {
                 s.push(c);
                 self.bump();
             } else if c == '?' {
@@ -633,37 +721,37 @@ impl Lexer {
 
     fn lex_number(&mut self) -> Result<(), String> {
         let start = self.i;
-        if self.peek() == Some('0') {
-            if let Some(base_c) = self.peek_at(1) {
-                let base = match base_c {
-                    'x' | 'X' => Some(16),
-                    'b' | 'B' => Some(2),
-                    'o' | 'O' => Some(8),
-                    'd' | 'D' => Some(10),
-                    _ => None,
-                };
-                if let Some(base) = base {
-                    self.bump();
-                    self.bump();
-                    let mut digits = String::new();
-                    while let Some(c) = self.peek() {
-                        if c.is_ascii_alphanumeric() || c == '_' {
-                            if c != '_' {
-                                digits.push(c);
-                            }
-                            self.bump();
-                        } else {
-                            break;
+        if self.peek() == Some('0')
+            && let Some(base_c) = self.peek_at(1)
+        {
+            let base = match base_c {
+                'x' | 'X' => Some(16),
+                'b' | 'B' => Some(2),
+                'o' | 'O' => Some(8),
+                'd' | 'D' => Some(10),
+                _ => None,
+            };
+            if let Some(base) = base {
+                self.bump();
+                self.bump();
+                let mut digits = String::new();
+                while let Some(c) = self.peek() {
+                    if c.is_ascii_alphanumeric() || c == '_' {
+                        if c != '_' {
+                            digits.push(c);
                         }
+                        self.bump();
+                    } else {
+                        break;
                     }
-                    if digits.is_empty() {
-                        return Err(format!("malformed number on line {}", self.line));
-                    }
-                    let v = i64::from_str_radix(&digits, base)
-                        .map_err(|_| format!("bad integer literal on line {}", self.line))?;
-                    self.emit(Tok::Int(v));
-                    return Ok(());
                 }
+                if digits.is_empty() {
+                    return Err(format!("malformed number on line {}", self.line));
+                }
+                let v = i64::from_str_radix(&digits, base)
+                    .map_err(|_| format!("bad integer literal on line {}", self.line))?;
+                self.emit(Tok::Int(v));
+                return Ok(());
             }
         }
         let mut s = String::new();
@@ -678,7 +766,8 @@ impl Lexer {
                 break;
             }
         }
-        if self.peek() == Some('.') && self.peek_at(1).map(|c| c.is_ascii_digit()).unwrap_or(false) {
+        if self.peek() == Some('.') && self.peek_at(1).map(|c| c.is_ascii_digit()).unwrap_or(false)
+        {
             is_float = true;
             s.push('.');
             self.bump();
@@ -776,17 +865,18 @@ impl Lexer {
         let mut depth = 1usize;
         let mut raw = String::new();
         loop {
-            let c = self
-                .peek()
-                .ok_or_else(|| format!("unterminated percent literal starting near line {}", self.line))?;
+            let c = self.peek().ok_or_else(|| {
+                format!(
+                    "unterminated percent literal starting near line {}",
+                    self.line
+                )
+            })?;
             self.bump();
             if c == '\\' {
                 if let Some(n) = self.peek() {
                     self.bump();
-                    if kind == 'q' {
-                        if n != close && n != '\\' && !n.is_whitespace() {
-                            raw.push('\\');
-                        }
+                    if kind == 'q' && n != close && n != '\\' && !n.is_whitespace() {
+                        raw.push('\\');
                     }
                     match n {
                         'n' if kind != 'q' => raw.push('\n'),
@@ -996,8 +1086,8 @@ impl Lexer {
         }
         // Operator symbols such as :+, :[]=, :<=>, :!
         let ops = [
-            "[]=", "[]", "<=>", "===", "==", "=~", "!~", "<<", ">>", "<=", ">=", "+@",
-            "-@", "**", "!", "~", "+", "-", "*", "/", "%", "<", ">", "&", "|", "^", "`",
+            "[]=", "[]", "<=>", "===", "==", "=~", "!~", "<<", ">>", "<=", ">=", "+@", "-@", "**",
+            "!", "~", "+", "-", "*", "/", "%", "<", ">", "&", "|", "^", "`",
         ];
         for op in ops {
             if self.starts_with(op) {
@@ -1054,11 +1144,11 @@ impl Lexer {
                     'x' => {
                         let mut hex = String::new();
                         for _ in 0..2 {
-                            if let Some(h) = self.peek() {
-                                if h.is_ascii_hexdigit() {
-                                    hex.push(h);
-                                    self.bump();
-                                }
+                            if let Some(h) = self.peek()
+                                && h.is_ascii_hexdigit()
+                            {
+                                hex.push(h);
+                                self.bump();
                             }
                         }
                         if let Ok(v) = u8::from_str_radix(&hex, 16) {
@@ -1088,18 +1178,18 @@ impl Lexer {
                             }
                         } else {
                             for _ in 0..4 {
-                                if let Some(h) = self.peek() {
-                                    if h.is_ascii_hexdigit() {
-                                        hex.push(h);
-                                        self.bump();
-                                    }
+                                if let Some(h) = self.peek()
+                                    && h.is_ascii_hexdigit()
+                                {
+                                    hex.push(h);
+                                    self.bump();
                                 }
                             }
                         }
-                        if let Ok(v) = u32::from_str_radix(&hex, 16) {
-                            if let Some(ch) = char::from_u32(v) {
-                                cur.push(ch);
-                            }
+                        if let Ok(v) = u32::from_str_radix(&hex, 16)
+                            && let Some(ch) = char::from_u32(v)
+                        {
+                            cur.push(ch);
                         }
                     }
                     '\n' => {}
@@ -1268,10 +1358,10 @@ fn interp_heredoc_starts(code: &str) -> Vec<(usize, usize, String, bool, Option<
                 }
                 if j > start {
                     let term: String = chars[start..j].iter().collect();
-                    if let Some(q) = quote {
-                        if chars.get(j) == Some(&q) {
-                            j += 1;
-                        }
+                    if let Some(q) = quote
+                        && chars.get(j) == Some(&q)
+                    {
+                        j += 1;
                     }
                     out.push((i, j, term, indent, quote));
                     i = j;

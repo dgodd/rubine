@@ -10,8 +10,9 @@ use crate::interp::{Flow, Interp};
 
 pub type RtResult = Result<Value, Flow>;
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub enum Value {
+    #[default]
     Nil,
     Bool(bool),
     Int(i64),
@@ -49,7 +50,8 @@ impl fmt::Debug for Value {
 
 impl Value {
     pub fn string(s: impl Into<String>) -> Value {
-        Value::Str(Rc::new(RefCell::new(StrObj { ivars: std::collections::HashMap::new(),
+        Value::Str(Rc::new(RefCell::new(StrObj {
+            ivars: std::collections::HashMap::new(),
             s: s.into(),
             frozen: false,
             class: None,
@@ -66,7 +68,8 @@ impl Value {
             Err(e) => {
                 let raw = e.into_bytes();
                 let s = String::from_utf8_lossy(&raw).into_owned();
-                Value::Str(Rc::new(RefCell::new(StrObj { ivars: std::collections::HashMap::new(),
+                Value::Str(Rc::new(RefCell::new(StrObj {
+                    ivars: std::collections::HashMap::new(),
                     s,
                     frozen: false,
                     class: None,
@@ -79,7 +82,8 @@ impl Value {
 
     /// A string that is an instance of a user subclass of String.
     pub fn string_of_class(s: impl Into<String>, class: Class) -> Value {
-        Value::Str(Rc::new(RefCell::new(StrObj { ivars: std::collections::HashMap::new(),
+        Value::Str(Rc::new(RefCell::new(StrObj {
+            ivars: std::collections::HashMap::new(),
             s: s.into(),
             frozen: false,
             class: Some(class),
@@ -113,7 +117,8 @@ impl Value {
     }
 
     pub fn array(v: Vec<Value>) -> Value {
-        Value::Array(Rc::new(RefCell::new(ArrayObj { ivars: std::collections::HashMap::new(),
+        Value::Array(Rc::new(RefCell::new(ArrayObj {
+            ivars: std::collections::HashMap::new(),
             elems: v,
             frozen: false,
             class: None,
@@ -122,7 +127,8 @@ impl Value {
 
     /// An array whose `class` is a user subclass of Array.
     pub fn array_of_class(v: Vec<Value>, class: Class) -> Value {
-        Value::Array(Rc::new(RefCell::new(ArrayObj { ivars: std::collections::HashMap::new(),
+        Value::Array(Rc::new(RefCell::new(ArrayObj {
+            ivars: std::collections::HashMap::new(),
             elems: v,
             frozen: false,
             class: Some(class),
@@ -209,12 +215,6 @@ impl Value {
             }
             Value::Ex(_) => "Exception",
         }
-    }
-}
-
-impl Default for Value {
-    fn default() -> Self {
-        Value::Nil
     }
 }
 
@@ -428,11 +428,7 @@ pub enum Vis {
     Protected,
 }
 
-pub fn new_class(
-    name: impl Into<String>,
-    superclass: Option<Class>,
-    is_module: bool,
-) -> Class {
+pub fn new_class(name: impl Into<String>, superclass: Option<Class>, is_module: bool) -> Class {
     Rc::new(RefCell::new(ClassObj {
         name: name.into(),
         is_module,
@@ -571,13 +567,12 @@ impl Env {
             self.vars.borrow_mut().insert(name.to_string(), value);
             return;
         }
-        if self.is_block {
-            if let Some(parent) = &self.parent {
-                if parent.contains(name) {
-                    parent.set(name, value);
-                    return;
-                }
-            }
+        if self.is_block
+            && let Some(parent) = &self.parent
+            && parent.contains(name)
+        {
+            parent.set(name, value);
+            return;
         }
         self.vars.borrow_mut().insert(name.to_string(), value);
     }
@@ -588,7 +583,11 @@ impl Env {
 
     pub fn contains(&self, name: &str) -> bool {
         self.vars.borrow().contains_key(name)
-            || self.parent.as_ref().map(|p| p.contains(name)).unwrap_or(false)
+            || self
+                .parent
+                .as_ref()
+                .map(|p| p.contains(name))
+                .unwrap_or(false)
     }
 }
 
@@ -645,8 +644,19 @@ impl fmt::Debug for ProcObj {
 }
 
 impl ProcObj {
-    pub fn from_block(block: &BlockLit, env: Rc<Env>, self_val: Value, defining_class: Class, yield_block: Option<Rc<ProcObj>>, super_name: Option<String>, super_class: Option<Class>, const_scope: Option<Class>) -> Rc<ProcObj> {
-        Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
+    pub fn from_block(
+        block: &BlockLit,
+        env: Rc<Env>,
+        self_val: Value,
+        defining_class: Class,
+        yield_block: Option<Rc<ProcObj>>,
+        super_name: Option<String>,
+        super_class: Option<Class>,
+        const_scope: Option<Class>,
+    ) -> Rc<ProcObj> {
+        Rc::new(ProcObj {
+            ivars: std::cell::RefCell::new(std::collections::HashMap::new()),
+            singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
             lambda: false,
             kind: ProcKind::Ruby {
                 params: block.params.clone(),
@@ -663,8 +673,19 @@ impl ProcObj {
         })
     }
 
-    pub fn from_lambda(block: &BlockLit, env: Rc<Env>, self_val: Value, defining_class: Class, yield_block: Option<Rc<ProcObj>>, super_name: Option<String>, super_class: Option<Class>, const_scope: Option<Class>) -> Rc<ProcObj> {
-        Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
+    pub fn from_lambda(
+        block: &BlockLit,
+        env: Rc<Env>,
+        self_val: Value,
+        defining_class: Class,
+        yield_block: Option<Rc<ProcObj>>,
+        super_name: Option<String>,
+        super_class: Option<Class>,
+        const_scope: Option<Class>,
+    ) -> Rc<ProcObj> {
+        Rc::new(ProcObj {
+            ivars: std::cell::RefCell::new(std::collections::HashMap::new()),
+            singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
             lambda: true,
             kind: ProcKind::Ruby {
                 params: block.params.clone(),
@@ -682,7 +703,9 @@ impl ProcObj {
     }
 
     pub fn native(f: Rc<dyn Fn(&mut Interp, Vec<Value>) -> RtResult>) -> Rc<ProcObj> {
-        Rc::new(ProcObj { ivars: std::cell::RefCell::new(std::collections::HashMap::new()), singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
+        Rc::new(ProcObj {
+            ivars: std::cell::RefCell::new(std::collections::HashMap::new()),
+            singleton_methods: std::cell::RefCell::new(std::collections::HashMap::new()),
             lambda: false,
             kind: ProcKind::Native(f),
         })
@@ -729,10 +752,18 @@ pub fn float_to_s(f: f64) -> String {
         return "NaN".to_string();
     }
     if f.is_infinite() {
-        return if f > 0.0 { "Infinity".into() } else { "-Infinity".into() };
+        return if f > 0.0 {
+            "Infinity".into()
+        } else {
+            "-Infinity".into()
+        };
     }
     if f == 0.0 {
-        return if f.is_sign_negative() { "-0.0".into() } else { "0.0".into() };
+        return if f.is_sign_negative() {
+            "-0.0".into()
+        } else {
+            "0.0".into()
+        };
     }
     let abs = f.abs();
     if abs >= 1e15 || abs < 1e-4 {
@@ -758,11 +789,7 @@ pub fn float_to_s(f: f64) -> String {
         format!("{mant}e{sign}{digits}")
     } else {
         let s = format!("{f}");
-        if s.contains('.') {
-            s
-        } else {
-            format!("{s}.0")
-        }
+        if s.contains('.') { s } else { format!("{s}.0") }
     }
 }
 

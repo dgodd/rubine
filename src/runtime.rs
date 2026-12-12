@@ -3,11 +3,9 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::builtins;
-use crate::value::{
-    new_class, Class, ExVal, Method, NativeFn, ObjObj, Value, Vis,
-};
 use crate::Limits;
+use crate::builtins;
+use crate::value::{Class, ExVal, Method, NativeFn, ObjObj, Value, Vis, new_class};
 
 pub struct Runtime {
     pub classes: HashMap<String, Class>,
@@ -132,7 +130,8 @@ impl Runtime {
         rt.add_module("ObjectSpace");
 
         // `main` is an Object instance.
-        let main = Value::Obj(Rc::new(std::cell::RefCell::new(ObjObj { frozen: false,
+        let main = Value::Obj(Rc::new(std::cell::RefCell::new(ObjObj {
+            frozen: false,
             class: object_class.clone(),
             ivars: HashMap::new(),
             singleton_methods: HashMap::new(),
@@ -153,14 +152,11 @@ impl Runtime {
         }
         {
             let mut o = object_class.borrow_mut();
-            o.constants.insert(
-                "RUBY_VERSION".into(),
-                Value::string("3.3.0"),
-            );
+            o.constants
+                .insert("RUBY_VERSION".into(), Value::string("3.3.0"));
             o.constants
                 .insert("MRUBY_VERSION".into(), Value::string("4.0.0"));
-            o.constants
-                .insert("ARGV".into(), Value::array(Vec::new()));
+            o.constants.insert("ARGV".into(), Value::array(Vec::new()));
         }
 
         // Float constants.
@@ -168,19 +164,20 @@ impl Runtime {
         {
             let mut f = float.borrow_mut();
             f.constants.insert("NAN".into(), Value::Float(f64::NAN));
-            f.constants.insert("INFINITY".into(), Value::Float(f64::INFINITY));
+            f.constants
+                .insert("INFINITY".into(), Value::Float(f64::INFINITY));
             f.constants
                 .insert("EPSILON".into(), Value::Float(f64::EPSILON));
-            f.constants
-                .insert("MAX".into(), Value::Float(f64::MAX));
-            f.constants
-                .insert("MIN".into(), Value::Float(f64::MIN));
+            f.constants.insert("MAX".into(), Value::Float(f64::MAX));
+            f.constants.insert("MIN".into(), Value::Float(f64::MIN));
         }
         let math = rt.class("Math");
         {
             let mut m = math.borrow_mut();
-            m.constants.insert("PI".into(), Value::Float(std::f64::consts::PI));
-            m.constants.insert("E".into(), Value::Float(std::f64::consts::E));
+            m.constants
+                .insert("PI".into(), Value::Float(std::f64::consts::PI));
+            m.constants
+                .insert("E".into(), Value::Float(std::f64::consts::E));
         }
         let int = rt.class("Integer");
         {
@@ -236,10 +233,7 @@ impl Runtime {
                 .class
                 .clone()
                 .unwrap_or_else(|| self.class("Hash")),
-            Value::Range(r) => r
-                .class
-                .clone()
-                .unwrap_or_else(|| self.class("Range")),
+            Value::Range(r) => r.class.clone().unwrap_or_else(|| self.class("Range")),
             Value::Proc(_) => self.class("Proc"),
             Value::Obj(o) => o.borrow().class.clone(),
             Value::Class(c) => {
@@ -315,11 +309,7 @@ impl Runtime {
         {
             return true;
         }
-        if Rc::ptr_eq(class, module)
-            || self
-                .ancestors(module)
-                .iter()
-                .any(|c| Rc::ptr_eq(c, class))
+        if Rc::ptr_eq(class, module) || self.ancestors(module).iter().any(|c| Rc::ptr_eq(c, class))
         {
             return false;
         }
@@ -380,11 +370,7 @@ impl Runtime {
         None
     }
 
-    pub fn find_method_after(
-        &self,
-        class: &Class,
-        name: &str,
-    ) -> Option<(Method, Class)> {
+    pub fn find_method_after(&self, class: &Class, name: &str) -> Option<(Method, Class)> {
         self.find_method_after_in(class, class, name)
     }
 
@@ -415,12 +401,9 @@ impl Runtime {
         self.find_method(class, name).map(|(m, _)| m)
     }
 
-    pub fn find_singleton_method(
-        &self,
-        class: &Class,
-        name: &str,
-    ) -> Option<Method> {
-        self.find_singleton_method_with_owner(class, name).map(|(m, _)| m)
+    pub fn find_singleton_method(&self, class: &Class, name: &str) -> Option<Method> {
+        self.find_singleton_method_with_owner(class, name)
+            .map(|(m, _)| m)
     }
 
     pub fn find_singleton_method_with_owner(

@@ -5,7 +5,7 @@ use std::rc::Rc;
 use super::{arg, defs, need_block, opt_int};
 use crate::interp::{Flow, Interp};
 use crate::runtime::Runtime;
-use crate::value::{float_to_s, ProcObj, RtResult, Value};
+use crate::value::{ProcObj, RtResult, Value, float_to_s};
 
 pub fn install(rt: &mut Runtime) {
     defs(
@@ -130,7 +130,12 @@ pub fn install(rt: &mut Runtime) {
 
 // ----- Integer -----------------------------------------------------------
 
-fn int_bin(interp: &mut Interp, a: Value, b: &Value, f: impl Fn(i64, i64) -> Option<i64>) -> RtResult {
+fn int_bin(
+    interp: &mut Interp,
+    a: Value,
+    b: &Value,
+    f: impl Fn(i64, i64) -> Option<i64>,
+) -> RtResult {
     let x = interp.expect_int(&a)?;
     let y = interp.expect_int(b)?;
     match f(x, y) {
@@ -194,7 +199,12 @@ fn i_mod(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcO
     }
     Ok(Value::Int(a - floor_div(a, b) * b))
 }
-fn i_remainder(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_remainder(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = interp.expect_int(&recv)?;
     let rhs = arg(&args, 0);
     if let Value::Float(f) = rhs {
@@ -232,7 +242,12 @@ fn i_neg(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<Proc
         .map(Value::Int)
         .ok_or_else(|| interp.raise_exc("RangeError", "integer overflow"))
 }
-fn i_pos(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_pos(
+    _interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(recv)
 }
 fn i_not(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
@@ -289,28 +304,58 @@ fn i_abs(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<Proc
     let a = interp.expect_int(&recv)?;
     Ok(Value::Int(a.unsigned_abs() as i64))
 }
-fn i_zero(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_zero(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(interp.expect_int(&recv)? == 0))
 }
-fn i_even(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_even(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(interp.expect_int(&recv)? % 2 == 0))
 }
 fn i_odd(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     Ok(Value::Bool(interp.expect_int(&recv)? % 2 != 0))
 }
-fn i_positive(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_positive(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(interp.expect_int(&recv)? > 0))
 }
-fn i_negative(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_negative(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(interp.expect_int(&recv)? < 0))
 }
-fn i_succ(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_succ(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = interp.expect_int(&recv)?;
     a.checked_add(1)
         .map(Value::Int)
         .ok_or_else(|| interp.raise_exc("RangeError", "integer overflow"))
 }
-fn i_pred(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_pred(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = interp.expect_int(&recv)?;
     a.checked_sub(1)
         .map(Value::Int)
@@ -375,49 +420,88 @@ fn i_eq(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcOb
 }
 fn i_eql(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let a = interp.expect_int(&recv)?;
-    Ok(Value::Bool(matches!(arg(&args, 0), Value::Int(b) if a == b)))
+    Ok(Value::Bool(
+        matches!(arg(&args, 0), Value::Int(b) if a == b),
+    ))
 }
 
 fn i_lt(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let a = interp.expect_int(&recv)?;
     match arg(&args, 0) {
         Value::Int(b) => Ok(Value::Bool(a < b)),
-        Value::Float(f) => Ok(Value::Bool(int_float_cmp(a, f) == Some(std::cmp::Ordering::Less))),
-        other => Err(interp.argument_error(format!("comparison of Integer with {} failed", interp.describe(&other)))),
+        Value::Float(f) => Ok(Value::Bool(
+            int_float_cmp(a, f) == Some(std::cmp::Ordering::Less),
+        )),
+        other => Err(interp.argument_error(format!(
+            "comparison of Integer with {} failed",
+            interp.describe(&other)
+        ))),
     }
 }
 fn i_le(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let a = interp.expect_int(&recv)?;
     match arg(&args, 0) {
         Value::Int(b) => Ok(Value::Bool(a <= b)),
-        Value::Float(f) => Ok(Value::Bool(matches!(int_float_cmp(a, f), Some(std::cmp::Ordering::Less) | Some(std::cmp::Ordering::Equal)))),
-        other => Err(interp.argument_error(format!("comparison of Integer with {} failed", interp.describe(&other)))),
+        Value::Float(f) => Ok(Value::Bool(matches!(
+            int_float_cmp(a, f),
+            Some(std::cmp::Ordering::Less) | Some(std::cmp::Ordering::Equal)
+        ))),
+        other => Err(interp.argument_error(format!(
+            "comparison of Integer with {} failed",
+            interp.describe(&other)
+        ))),
     }
 }
 fn i_gt(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let a = interp.expect_int(&recv)?;
     match arg(&args, 0) {
         Value::Int(b) => Ok(Value::Bool(a > b)),
-        Value::Float(f) => Ok(Value::Bool(int_float_cmp(a, f) == Some(std::cmp::Ordering::Greater))),
-        other => Err(interp.argument_error(format!("comparison of Integer with {} failed", interp.describe(&other)))),
+        Value::Float(f) => Ok(Value::Bool(
+            int_float_cmp(a, f) == Some(std::cmp::Ordering::Greater),
+        )),
+        other => Err(interp.argument_error(format!(
+            "comparison of Integer with {} failed",
+            interp.describe(&other)
+        ))),
     }
 }
 fn i_ge(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let a = interp.expect_int(&recv)?;
     match arg(&args, 0) {
         Value::Int(b) => Ok(Value::Bool(a >= b)),
-        Value::Float(f) => Ok(Value::Bool(matches!(int_float_cmp(a, f), Some(std::cmp::Ordering::Greater) | Some(std::cmp::Ordering::Equal)))),
-        other => Err(interp.argument_error(format!("comparison of Integer with {} failed", interp.describe(&other)))),
+        Value::Float(f) => Ok(Value::Bool(matches!(
+            int_float_cmp(a, f),
+            Some(std::cmp::Ordering::Greater) | Some(std::cmp::Ordering::Equal)
+        ))),
+        other => Err(interp.argument_error(format!(
+            "comparison of Integer with {} failed",
+            interp.describe(&other)
+        ))),
     }
 }
-fn i_hash(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_hash(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = interp.expect_int(&recv)?;
     Ok(Value::Int((a as u64 & 0x3fff_ffff) as i64))
 }
-fn i_self(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_self(
+    _interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(recv)
 }
-fn i_to_f(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_to_f(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Float(interp.expect_int(&recv)? as f64))
 }
 fn i_to_s(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
@@ -463,7 +547,12 @@ fn i_chr(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<Proc
         None => Err(interp.raise_exc("RangeError", format!("{a} out of char range"))),
     }
 }
-fn i_times(interp: &mut Interp, recv: Value, _args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_times(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let n = interp.expect_int(&recv)?;
     match b {
         Some(p) => {
@@ -499,7 +588,12 @@ fn i_upto(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcO
         None => Ok(Value::array((a..=z).map(Value::Int).collect())),
     }
 }
-fn i_downto(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_downto(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = interp.expect_int(&recv)?;
     let z = interp.expect_int(&arg(&args, 0))?;
     match b {
@@ -567,7 +661,12 @@ fn i_step(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcO
         }
     }
 }
-fn i_digits(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_digits(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = interp.expect_int(&recv)?;
     let base = opt_int(interp, &args, 0, 10)?;
     if base < 2 {
@@ -585,9 +684,18 @@ fn i_digits(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
     }
     Ok(Value::array(out))
 }
-fn i_bit_length(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_bit_length(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = interp.expect_int(&recv)?;
-    Ok(Value::Int(if a == 0 { 0 } else { 64 - a.unsigned_abs().leading_zeros() as i64 }))
+    Ok(Value::Int(if a == 0 {
+        0
+    } else {
+        64 - a.unsigned_abs().leading_zeros() as i64
+    }))
 }
 fn gcd(a: i64, b: i64) -> i64 {
     let (mut a, mut b) = (a.unsigned_abs(), b.unsigned_abs());
@@ -611,14 +719,28 @@ fn i_lcm(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcO
     }
     Ok(Value::Int((a / gcd(a, b) * b).abs()))
 }
-fn i_gcdlcm(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_gcdlcm(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = interp.expect_int(&recv)?;
     let b = interp.expect_int(&arg(&args, 0))?;
     let g = gcd(a, b);
-    let l = if a == 0 || b == 0 { 0 } else { (a / g * b).abs() };
+    let l = if a == 0 || b == 0 {
+        0
+    } else {
+        (a / g * b).abs()
+    };
     Ok(Value::array(vec![Value::Int(g), Value::Int(l)]))
 }
-fn i_divmod(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_divmod(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = interp.expect_int(&recv)?;
     let b = interp.expect_int(&arg(&args, 0))?;
     if b == 0 {
@@ -636,7 +758,7 @@ fn i_fdiv(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Proc
             return Err(interp.type_error(format!(
                 "can't convert {} into Float",
                 interp.describe(&other)
-            )))
+            )));
         }
     };
     Ok(Value::Float(a / b))
@@ -663,12 +785,22 @@ fn round_to(n: i64, ndigits: i64) -> i64 {
         -(((-n + half) / p) * p)
     }
 }
-fn i_round(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_round(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = interp.expect_int(&recv)?;
     let nd = opt_int(interp, &args, 0, 0)?;
     Ok(Value::Int(round_to(a, nd)))
 }
-fn i_floor(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_floor(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = interp.expect_int(&recv)?;
     let nd = opt_int(interp, &args, 0, 0)?;
     if nd >= 0 {
@@ -692,7 +824,12 @@ fn i_ceil(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Proc
         }
     }
 }
-fn i_truncate(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_truncate(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = interp.expect_int(&recv)?;
     let nd = opt_int(interp, &args, 0, 0)?;
     if nd >= 0 {
@@ -704,27 +841,49 @@ fn i_truncate(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<
         }
     }
 }
-fn i_true(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_true(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(true))
 }
-fn i_false(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_false(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(false))
 }
-fn i_nil(_interp: &mut Interp, _recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_nil(
+    _interp: &mut Interp,
+    _recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Nil)
 }
-fn i_coerce(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_coerce(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let other = arg(&args, 0);
     match other {
         Value::Int(_) | Value::Float(_) => Ok(Value::array(vec![other, recv])),
-        _ => Err(interp.type_error(format!(
-            "can't coerce {}",
-            interp.describe(&other)
-        ))),
+        _ => Err(interp.type_error(format!("can't coerce {}", interp.describe(&other)))),
     }
 }
 
-fn i_ensure(interp: &mut Interp, _recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn i_ensure(
+    interp: &mut Interp,
+    _recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     match arg(&args, 0) {
         Value::Int(i) => Ok(Value::Int(i)),
         Value::Float(f) if f.is_finite() => Ok(Value::Int(f.trunc() as i64)),
@@ -741,24 +900,29 @@ fn fval(interp: &mut Interp, v: &Value) -> Result<f64, Flow> {
     match v {
         Value::Float(f) => Ok(*f),
         Value::Int(i) => Ok(*i as f64),
-        _ => Err(interp.type_error(format!(
-            "can't convert {} into Float",
-            interp.describe(v)
-        ))),
+        _ => Err(interp.type_error(format!("can't convert {} into Float", interp.describe(v)))),
     }
 }
 
 fn f_add(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    Ok(Value::Float(fval(interp, &recv)? + fval(interp, &arg(&args, 0))?))
+    Ok(Value::Float(
+        fval(interp, &recv)? + fval(interp, &arg(&args, 0))?,
+    ))
 }
 fn f_sub(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    Ok(Value::Float(fval(interp, &recv)? - fval(interp, &arg(&args, 0))?))
+    Ok(Value::Float(
+        fval(interp, &recv)? - fval(interp, &arg(&args, 0))?,
+    ))
 }
 fn f_mul(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    Ok(Value::Float(fval(interp, &recv)? * fval(interp, &arg(&args, 0))?))
+    Ok(Value::Float(
+        fval(interp, &recv)? * fval(interp, &arg(&args, 0))?,
+    ))
 }
 fn f_div(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    Ok(Value::Float(fval(interp, &recv)? / fval(interp, &arg(&args, 0))?))
+    Ok(Value::Float(
+        fval(interp, &recv)? / fval(interp, &arg(&args, 0))?,
+    ))
 }
 fn f_mod(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let a = fval(interp, &recv)?;
@@ -769,7 +933,9 @@ fn f_mod(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcO
     Ok(Value::Float(a - (a / b).floor() * b))
 }
 fn f_pow(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
-    Ok(Value::Float(fval(interp, &recv)?.powf(fval(interp, &arg(&args, 0))?)))
+    Ok(Value::Float(
+        fval(interp, &recv)?.powf(fval(interp, &arg(&args, 0))?),
+    ))
 }
 fn f_neg(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     Ok(Value::Float(-fval(interp, &recv)?))
@@ -780,13 +946,23 @@ fn f_pos(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<Proc
 fn f_abs(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     Ok(Value::Float(fval(interp, &recv)?.abs()))
 }
-fn f_zero(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn f_zero(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(fval(interp, &recv)? == 0.0))
 }
 fn f_nan(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     Ok(Value::Bool(fval(interp, &recv)?.is_nan()))
 }
-fn f_infinite(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn f_infinite(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let f = fval(interp, &recv)?;
     Ok(if f.is_infinite() {
         Value::Int(if f > 0.0 { 1 } else { -1 })
@@ -794,13 +970,28 @@ fn f_infinite(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc
         Value::Nil
     })
 }
-fn f_finite(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn f_finite(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(fval(interp, &recv)?.is_finite()))
 }
-fn f_positive(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn f_positive(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(fval(interp, &recv)? > 0.0))
 }
-fn f_negative(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn f_negative(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::Bool(fval(interp, &recv)? < 0.0))
 }
 fn f_cmp(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
@@ -813,7 +1004,7 @@ fn f_cmp(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcO
                 Some(std::cmp::Ordering::Greater) => Value::Int(-1),
                 Some(std::cmp::Ordering::Equal) => Value::Int(0),
                 None => Value::Nil,
-            })
+            });
         }
         _ => return Ok(Value::Nil),
     };
@@ -842,7 +1033,10 @@ fn f_lt(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcOb
         Value::Int(i) => Ok(Value::Bool(
             int_float_cmp(i, a) == Some(std::cmp::Ordering::Greater),
         )),
-        other => Err(interp.argument_error(format!("comparison of Float with {} failed", interp.describe(&other)))),
+        other => Err(interp.argument_error(format!(
+            "comparison of Float with {} failed",
+            interp.describe(&other)
+        ))),
     }
 }
 fn f_le(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
@@ -853,7 +1047,10 @@ fn f_le(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcOb
             int_float_cmp(i, a),
             Some(std::cmp::Ordering::Greater) | Some(std::cmp::Ordering::Equal)
         ))),
-        other => Err(interp.argument_error(format!("comparison of Float with {} failed", interp.describe(&other)))),
+        other => Err(interp.argument_error(format!(
+            "comparison of Float with {} failed",
+            interp.describe(&other)
+        ))),
     }
 }
 fn f_gt(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
@@ -863,7 +1060,10 @@ fn f_gt(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcOb
         Value::Int(i) => Ok(Value::Bool(
             int_float_cmp(i, a) == Some(std::cmp::Ordering::Less),
         )),
-        other => Err(interp.argument_error(format!("comparison of Float with {} failed", interp.describe(&other)))),
+        other => Err(interp.argument_error(format!(
+            "comparison of Float with {} failed",
+            interp.describe(&other)
+        ))),
     }
 }
 fn f_ge(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
@@ -874,28 +1074,53 @@ fn f_ge(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcOb
             int_float_cmp(i, a),
             Some(std::cmp::Ordering::Less) | Some(std::cmp::Ordering::Equal)
         ))),
-        other => Err(interp.argument_error(format!("comparison of Float with {} failed", interp.describe(&other)))),
+        other => Err(interp.argument_error(format!(
+            "comparison of Float with {} failed",
+            interp.describe(&other)
+        ))),
     }
 }
 fn f_eql(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let a = fval(interp, &recv)?;
-    Ok(Value::Bool(matches!(arg(&args, 0), Value::Float(f) if a == f)))
+    Ok(Value::Bool(
+        matches!(arg(&args, 0), Value::Float(f) if a == f),
+    ))
 }
-fn f_hash(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn f_hash(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = fval(interp, &recv)?;
     Ok(Value::Int((a.to_bits() & 0x3fff_ffff) as i64))
 }
-fn f_to_i(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn f_to_i(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let f = fval(interp, &recv)?;
     if f.is_nan() || f.is_infinite() {
         return Err(interp.raise_exc("FloatDomainError", float_to_s(f)));
     }
     Ok(Value::Int(f.trunc() as i64))
 }
-fn f_self(_interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn f_self(
+    _interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(recv)
 }
-fn f_to_s(interp: &mut Interp, recv: Value, _args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn f_to_s(
+    interp: &mut Interp,
+    recv: Value,
+    _args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     Ok(Value::string(float_to_s(fval(interp, &recv)?)))
 }
 fn round_float(x: f64, nd: i64) -> f64 {
@@ -914,7 +1139,11 @@ fn round_float(x: f64, nd: i64) -> f64 {
     if !y.is_finite() {
         return x;
     }
-    let r = if y >= 0.0 { (y + 0.5).floor() } else { (y - 0.5).ceil() };
+    let r = if y >= 0.0 {
+        (y + 0.5).floor()
+    } else {
+        (y - 0.5).ceil()
+    };
     r / p
 }
 
@@ -935,7 +1164,12 @@ fn ndigits(interp: &mut Interp, args: &[Value]) -> Result<Option<i64>, Flow> {
         _ => Err(interp.type_error("no implicit conversion into Integer")),
     }
 }
-fn f_round(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn f_round(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let f = fval(interp, &recv)?;
     match ndigits(interp, &args)? {
         None => {
@@ -956,7 +1190,12 @@ fn f_round(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
         }
     }
 }
-fn f_floor(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn f_floor(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let f = fval(interp, &recv)?;
     match ndigits(interp, &args)? {
         None => {
@@ -1014,7 +1253,12 @@ fn f_ceil(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Proc
         }
     }
 }
-fn f_truncate(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn f_truncate(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let f = fval(interp, &recv)?;
     match ndigits(interp, &args)? {
         None => {
@@ -1043,7 +1287,12 @@ fn f_truncate(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<
         }
     }
 }
-fn f_divmod(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn f_divmod(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let a = fval(interp, &recv)?;
     let b = fval(interp, &arg(&args, 0))?;
     if b == 0.0 {
@@ -1052,13 +1301,15 @@ fn f_divmod(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
     let q = (a / b).floor();
     Ok(Value::array(vec![Value::Float(q), Value::Float(a - q * b)]))
 }
-fn f_coerce(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
+fn f_coerce(
+    interp: &mut Interp,
+    recv: Value,
+    args: Vec<Value>,
+    _b: Option<Rc<ProcObj>>,
+) -> RtResult {
     let other = arg(&args, 0);
     match other {
         Value::Int(_) | Value::Float(_) => Ok(Value::array(vec![other, recv])),
-        _ => Err(interp.type_error(format!(
-            "can't coerce {}",
-            interp.describe(&other)
-        ))),
+        _ => Err(interp.type_error(format!("can't coerce {}", interp.describe(&other)))),
     }
 }

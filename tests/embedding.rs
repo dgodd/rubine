@@ -60,11 +60,7 @@ fn input_hash_uses_symbol_keys() {
     let mut input = HashMap::new();
     input.insert("x".to_string(), 20i64.into());
     let out = engine
-        .run_function_hash(
-            "def bump(h); {value: h[:x] + 1}; end",
-            "bump",
-            input,
-        )
+        .run_function_hash("def bump(h); {value: h[:x] + 1}; end", "bump", input)
         .unwrap();
     assert_eq!(out["value"].as_i64(), Some(21));
 }
@@ -83,7 +79,9 @@ fn non_hash_result_is_an_error() {
 fn definitions_persist_between_calls() {
     let engine = Engine::new();
     engine.eval("def add(a, b); a + b; end").unwrap();
-    let v = engine.call("add", vec![Value::Int(2), Value::Int(3)]).unwrap();
+    let v = engine
+        .call("add", vec![Value::Int(2), Value::Int(3)])
+        .unwrap();
     assert_eq!(v.as_i64(), Some(5));
 }
 
@@ -153,8 +151,14 @@ fn regexp_feature_works() {
 fn math_module_works() {
     let engine = Engine::new();
     assert_eq!(engine.eval("Math.sqrt(16).to_i").unwrap().as_i64(), Some(4));
-    assert_eq!(engine.eval("Math.hypot(3, 4).to_i").unwrap().as_i64(), Some(5));
-    assert_eq!(engine.eval("Math.log(8, 2).to_i").unwrap().as_i64(), Some(3));
+    assert_eq!(
+        engine.eval("Math.hypot(3, 4).to_i").unwrap().as_i64(),
+        Some(5)
+    );
+    assert_eq!(
+        engine.eval("Math.log(8, 2).to_i").unwrap().as_i64(),
+        Some(3)
+    );
     assert!(engine.eval("Math::PI > 3.14").unwrap().truthy());
     let err = engine.eval("Math.sqrt(-1)").unwrap_err();
     assert_eq!(err.class, "ArgumentError");
@@ -168,7 +172,14 @@ fn memory_limits_stop_large_allocations() {
         ..Default::default()
     });
 
-    assert_eq!(engine.eval(r#""x" * 1000"#).unwrap().as_str().map(|s| s.len()), Some(1000));
+    assert_eq!(
+        engine
+            .eval(r#""x" * 1000"#)
+            .unwrap()
+            .as_str()
+            .map(|s| s.len()),
+        Some(1000)
+    );
     let err = engine.eval(r#""x" * 1001"#).unwrap_err();
     assert_eq!(err.class, "NoMemoryError");
 
@@ -178,11 +189,16 @@ fn memory_limits_stop_large_allocations() {
     let err = engine.eval("(1..101).to_a").unwrap_err();
     assert_eq!(err.class, "NoMemoryError");
 
-    let err = engine.eval("h = {}; 101.times { |i| h[i] = i }; h").unwrap_err();
+    let err = engine
+        .eval("h = {}; 101.times { |i| h[i] = i }; h")
+        .unwrap_err();
     assert_eq!(err.class, "NoMemoryError");
 
     // Below the caps everything still works.
-    assert_eq!(engine.eval("(1..100).to_a.length").unwrap().as_i64(), Some(100));
+    assert_eq!(
+        engine.eval("(1..100).to_a.length").unwrap().as_i64(),
+        Some(100)
+    );
 }
 
 #[test]
@@ -219,8 +235,16 @@ fn runtime_errors_carry_a_backtrace() {
         .unwrap();
     let err = engine.call("outer", Vec::new()).unwrap_err();
     assert_eq!(err.class, "RuntimeError");
-    assert!(err.backtrace.iter().any(|f| f == "outer"), "{:?}", err.backtrace);
-    assert!(err.backtrace.iter().any(|f| f == "boom"), "{:?}", err.backtrace);
+    assert!(
+        err.backtrace.iter().any(|f| f == "outer"),
+        "{:?}",
+        err.backtrace
+    );
+    assert!(
+        err.backtrace.iter().any(|f| f == "boom"),
+        "{:?}",
+        err.backtrace
+    );
 }
 
 #[test]
@@ -247,10 +271,49 @@ fn core_specs_pass() {
             .unwrap()
             .join()
             .unwrap();
+        assert!(report.success(), "spec {name} failed: {}", report.summary());
+    }
+}
+
+#[test]
+fn spec_pass_counts_do_not_regress() {
+    // Floors, not exact values, so unrelated improvements do not fail the
+    // build while a regression in a partially-supported spec does.
+    let expectations: &[(&str, usize, usize)] = &[
+        ("array", 68, 2),
+        ("class", 44, 5),
+        ("enumerable", 23, 0),
+        ("exception", 48, 0),
+        ("float", 31, 1),
+        ("hash", 56, 2),
+        ("integer", 46, 0),
+        ("literals", 9, 1),
+        ("methods", 12, 0),
+        ("module", 76, 10),
+        ("proc", 16, 0),
+        ("range", 26, 0),
+        ("string", 107, 0),
+        ("symbol", 10, 0),
+    ];
+    // `kernel` is intentionally excluded: its GC stress case builds a 500,000
+    // link instance-variable chain and takes minutes without a collector.
+    for (name, min_passed, max_failed) in expectations {
+        let source = read_spec(name);
+        let report = std::thread::Builder::new()
+            .stack_size(256 * 1024 * 1024)
+            .spawn(move || Engine::new().run_spec(&source).unwrap())
+            .unwrap()
+            .join()
+            .unwrap();
         assert!(
-            report.success(),
-            "spec {name} failed: {}",
-            report.summary()
+            report.passed >= *min_passed,
+            "spec {name}: {} passed, expected at least {min_passed}",
+            report.passed
+        );
+        assert!(
+            report.failed <= *max_failed,
+            "spec {name}: {} failed, expected at most {max_failed}",
+            report.failed
         );
     }
 }

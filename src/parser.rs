@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use crate::ast::*;
-use crate::lexer::{tokenize, RawStrPart, Tok, Token};
+use crate::lexer::{RawStrPart, Tok, Token, tokenize};
 
 pub struct Parser {
     tokens: Vec<Token>,
@@ -170,10 +170,7 @@ impl Parser {
         let mut body = Vec::new();
         while !self.at_eof() {
             body.push(self.parse_statement()?);
-            if !self.at_eof()
-                && !matches!(self.cur(), Tok::Newline)
-                && !self.is_op(";")
-            {
+            if !self.at_eof() && !matches!(self.cur(), Tok::Newline) && !self.is_op(";") {
                 return Err(self.err(format!("unexpected token {:?}", self.cur())));
             }
             self.skip_separators();
@@ -188,10 +185,10 @@ impl Parser {
         if brace && self.is_op("}") {
             return true;
         }
-        if let Tok::Ident(s) = self.cur() {
-            if kws.iter().any(|k| k == s) {
-                return true;
-            }
+        if let Tok::Ident(s) = self.cur()
+            && kws.iter().any(|k| k == s)
+        {
+            return true;
         }
         false
     }
@@ -366,17 +363,15 @@ impl Parser {
     }
 
     fn at_statement_end(&self) -> bool {
-        self.at_eof()
-            || matches!(self.cur(), Tok::Newline)
-            || self.is_op(";")
-            || self.is_op("}")
+        self.at_eof() || matches!(self.cur(), Tok::Newline) || self.is_op(";") || self.is_op("}")
     }
 
     fn parse_jump_value(&mut self) -> Result<Option<Node>, String> {
         if self.at_statement_end() || self.is_op(")") || self.is_op("]") {
             return Ok(None);
         }
-        if matches!(self.cur(), Tok::Ident(kw) if matches!(kw.as_str(), "if"|"unless"|"while"|"until"|"rescue"|"and"|"or"|"do"|"end")) {
+        if matches!(self.cur(), Tok::Ident(kw) if matches!(kw.as_str(), "if"|"unless"|"while"|"until"|"rescue"|"and"|"or"|"do"|"end"))
+        {
             return Ok(None);
         }
         let mut items = vec![self.parse_expr(0)?];
@@ -391,9 +386,7 @@ impl Parser {
         if items.len() == 1 {
             Ok(Some(items.pop().unwrap()))
         } else {
-            Ok(Some(Node::Array(
-                items.into_iter().map(Arg::Pos).collect(),
-            )))
+            Ok(Some(Node::Array(items.into_iter().map(Arg::Pos).collect())))
         }
     }
 
@@ -473,7 +466,7 @@ impl Parser {
                     match a {
                         Arg::Pos(n) => args.push(n),
                         Arg::Splat(_) | Arg::BlockPass(_) => {
-                            return Err(self.err("splat not allowed in index assignment"))
+                            return Err(self.err("splat not allowed in index assignment"));
                         }
                     }
                 }
@@ -701,8 +694,10 @@ impl Parser {
             self.expect_op(".")?;
             receiver = Some(Box::new(r));
             singleton = true;
-        } else if matches!(self.cur(), Tok::Ident(_) | Tok::Const(_) | Tok::IVar(_) | Tok::GVar(_))
-            && self.peek_op(1, ".")
+        } else if matches!(
+            self.cur(),
+            Tok::Ident(_) | Tok::Const(_) | Tok::IVar(_) | Tok::GVar(_)
+        ) && self.peek_op(1, ".")
         {
             let r = self.parse_primary_atom()?;
             self.expect_op(".")?;
@@ -840,7 +835,7 @@ impl Parser {
                         p.keywords.push((name.clone(), Some(default?)));
                     }
                     self.declare(&name);
-            } else if self.eat_op("=") {
+                } else if self.eat_op("=") {
                     let prev = self.no_bar;
                     self.no_bar = close == Some("|");
                     let default = self.parse_expr(0);
@@ -979,8 +974,7 @@ impl Parser {
 
         loop {
             // Leading-dot continuation after a newline.
-            if matches!(self.cur(), Tok::Newline)
-                && (self.peek_op(1, ".") || self.peek_op(1, "&."))
+            if matches!(self.cur(), Tok::Newline) && (self.peek_op(1, ".") || self.peek_op(1, "&."))
             {
                 self.skip_newlines();
             }
@@ -991,35 +985,45 @@ impl Parser {
                     Tok::Op(o)
                         if matches!(
                             o.as_str(),
-                            "+=" | "-=" | "*=" | "/=" | "%=" | "**=" | "||=" | "&&="
-                                | "&=" | "|=" | "^=" | "<<=" | ">>="
+                            "+=" | "-="
+                                | "*="
+                                | "/="
+                                | "%="
+                                | "**="
+                                | "||="
+                                | "&&="
+                                | "&="
+                                | "|="
+                                | "^="
+                                | "<<="
+                                | ">>="
                         ) =>
                     {
                         Some(o.clone())
                     }
                     _ => None,
                 };
-                if let Some(op) = assign_op {
-                    if min_bp <= 10 {
-                        self.advance();
-                        lhs = self.prepare_assign_lhs(lhs)?;
-                        self.skip_newlines();
-                        let prev = self.no_assign;
-                        self.no_assign = false;
-                        let rhs = self.parse_expr(10)?;
-                        let rhs = self.maybe_rescue_modifier(rhs)?;
-                        self.no_assign = prev;
-                        if op == "=" {
-                            lhs = Node::Asgn(Box::new(lhs), Box::new(rhs));
-                        } else {
-                            lhs = Node::OpAsgn(
-                                Box::new(lhs),
-                                op.trim_end_matches('=').to_string(),
-                                Box::new(rhs),
-                            );
-                        }
-                        continue;
+                if let Some(op) = assign_op
+                    && min_bp <= 10
+                {
+                    self.advance();
+                    lhs = self.prepare_assign_lhs(lhs)?;
+                    self.skip_newlines();
+                    let prev = self.no_assign;
+                    self.no_assign = false;
+                    let rhs = self.parse_expr(10)?;
+                    let rhs = self.maybe_rescue_modifier(rhs)?;
+                    self.no_assign = prev;
+                    if op == "=" {
+                        lhs = Node::Asgn(Box::new(lhs), Box::new(rhs));
+                    } else {
+                        lhs = Node::OpAsgn(
+                            Box::new(lhs),
+                            op.trim_end_matches('=').to_string(),
+                            Box::new(rhs),
+                        );
                     }
+                    continue;
                 }
             }
 
@@ -1499,8 +1503,7 @@ impl Parser {
 
     fn parse_postfix(&mut self, mut node: Node) -> Result<Node, String> {
         loop {
-            if matches!(self.cur(), Tok::Newline)
-                && (self.peek_op(1, ".") || self.peek_op(1, "&."))
+            if matches!(self.cur(), Tok::Newline) && (self.peek_op(1, ".") || self.peek_op(1, "&."))
             {
                 self.skip_newlines();
             }
@@ -1692,9 +1695,7 @@ impl Parser {
     fn is_label(&self) -> bool {
         match self.cur() {
             Tok::Ident(_) | Tok::Const(_) => self.peek_op(1, ":"),
-            Tok::Str(parts) => {
-                parts.len() == 1 && self.peek_op(1, ":")
-            }
+            Tok::Str(parts) => parts.len() == 1 && self.peek_op(1, ":"),
             Tok::DynSymbol(_) => self.peek_op(1, ":"),
             _ => false,
         }
@@ -1709,10 +1710,8 @@ impl Parser {
         if !close.is_empty() && self.is_op(close) {
             return true;
         }
-        matches!(
-            self.cur(),
-            Tok::Newline | Tok::Eof
-        ) || self.is_op(")")
+        matches!(self.cur(), Tok::Newline | Tok::Eof)
+            || self.is_op(")")
             || self.is_op("]")
             || self.is_op("}")
             || self.is_op(";")
@@ -1917,8 +1916,7 @@ impl Parser {
             | Tok::GVar(_) => true,
             Tok::Op(o) => matches!(
                 o.as_str(),
-                "(" | "[" | "{" | "!" | "~" | "-" | "+" | "*" | "&" | "::" | "->" | ".."
-                    | "..."
+                "(" | "[" | "{" | "!" | "~" | "-" | "+" | "*" | "&" | "::" | "->" | ".." | "..."
             ),
             _ => false,
         }
@@ -1942,26 +1940,58 @@ impl Parser {
             | Tok::GVar(_) => true,
             Tok::Ident(name) => !matches!(
                 name.as_str(),
-                "do" | "end" | "then" | "else" | "elsif" | "when" | "rescue" | "ensure"
-                    | "if" | "unless" | "while" | "until" | "for" | "case" | "in" | "and"
-                    | "or" | "not" | "class" | "module" | "return" | "break" | "next"
-                    | "redo" | "retry" | "yield" | "super" | "alias" | "undef"
+                "do" | "end"
+                    | "then"
+                    | "else"
+                    | "elsif"
+                    | "when"
+                    | "rescue"
+                    | "ensure"
+                    | "if"
+                    | "unless"
+                    | "while"
+                    | "until"
+                    | "for"
+                    | "case"
+                    | "in"
+                    | "and"
+                    | "or"
+                    | "not"
+                    | "class"
+                    | "module"
+                    | "return"
+                    | "break"
+                    | "next"
+                    | "redo"
+                    | "retry"
+                    | "yield"
+                    | "super"
+                    | "alias"
+                    | "undef"
             ),
             Tok::Op(o) => match o.as_str() {
                 "(" | "->" => true,
                 "[" => self.cur_tok().ws_before,
                 "::" => true,
-                "!" | "~" => self.peek_token(1).ws_before == false,
+                "!" | "~" => !self.peek_token(1).ws_before,
                 "-" | "+" => {
                     self.cur_tok().ws_before
                         && !self.peek_token(1).ws_before
                         && matches!(
                             self.peek_tok(1),
-                            Tok::Int(_) | Tok::Float(_) | Tok::Ident(_) | Tok::Const(_) | Tok::IVar(_) | Tok::GVar(_) | Tok::Op(_)
+                            Tok::Int(_)
+                                | Tok::Float(_)
+                                | Tok::Ident(_)
+                                | Tok::Const(_)
+                                | Tok::IVar(_)
+                                | Tok::GVar(_)
+                                | Tok::Op(_)
                         )
                 }
                 "*" | "&" => {
-                    self.cur_tok().ws_before && !self.peek_token(1).ws_before && self.can_start_expr()
+                    self.cur_tok().ws_before
+                        && !self.peek_token(1).ws_before
+                        && self.can_start_expr()
                 }
                 _ => false,
             },

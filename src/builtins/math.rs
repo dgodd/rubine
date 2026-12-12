@@ -57,11 +57,7 @@ fn float_arg(interp: &mut Interp, v: Value) -> Result<f64, Flow> {
     }
 }
 
-fn unary(
-    interp: &mut Interp,
-    args: &[Value],
-    f: impl Fn(f64) -> f64,
-) -> RtResult {
+fn unary(interp: &mut Interp, args: &[Value], f: impl Fn(f64) -> f64) -> RtResult {
     let x = float_arg(interp, arg(args, 0))?;
     Ok(Value::Float(f(x)))
 }
