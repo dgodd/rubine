@@ -1972,7 +1972,9 @@ impl Parser {
             Tok::Op(o) => match o.as_str() {
                 "(" | "->" => true,
                 "[" => self.cur_tok().ws_before,
-                "::" => true,
+                // `foo::Bar` is a constant lookup; only `foo ::Bar` (with a
+                // space) is a command argument.
+                "::" => self.cur_tok().ws_before,
                 "!" | "~" => !self.peek_token(1).ws_before,
                 "-" | "+" => {
                     self.cur_tok().ws_before

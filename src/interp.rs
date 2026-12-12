@@ -1663,14 +1663,16 @@ impl Interp {
     fn assign_const(&mut self, parent: Class, name: &str, value: Value) -> RtResult {
         if let Value::Class(c) = &value {
             let pname = parent.borrow().name.clone();
-            let at_top = Rc::ptr_eq(&parent, &self.rt.borrow().object_class) || pname.is_empty();
+            let at_top = Rc::ptr_eq(&parent, &self.rt.borrow().object_class);
             let mut b = c.borrow_mut();
             if b.name.is_empty() {
-                b.name = if at_top {
-                    name.to_string()
-                } else {
-                    format!("{pname}::{name}")
-                };
+                if at_top {
+                    b.name = name.to_string();
+                } else if !pname.is_empty() {
+                    b.name = format!("{pname}::{name}");
+                }
+                // An anonymous parent leaves the name empty; `class_path`
+                // resolves it through the lexical parent chain.
             }
             if b.lexical_parent.is_none() {
                 b.lexical_parent = Some(parent.clone());

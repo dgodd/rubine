@@ -446,7 +446,15 @@ impl Runtime {
             }
         }
         let lookup = match recv {
-            Value::Class(c) => c.clone(),
+            Value::Class(c) => {
+                // An instance method defined on the class itself first, then
+                // the method inherited through its metaclass (Class/Module).
+                if self.find_method(c, name).is_some() {
+                    c.clone()
+                } else {
+                    self.class_of(recv)
+                }
+            }
             _ => self.class_of(recv),
         };
         if let Some((_, owner)) = self.find_method(&lookup, name) {

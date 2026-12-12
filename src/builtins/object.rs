@@ -52,6 +52,20 @@ pub fn install(rt: &mut Runtime) {
         ],
     );
 
+    // Kernel's instance copies are private, and the same functions are
+    // available as module functions on Kernel itself.
+    {
+        let k = rt.class("Kernel");
+        let mut kb = k.borrow_mut();
+        let names: Vec<String> = kb.methods.keys().cloned().collect();
+        for name in names {
+            if let Some(m) = kb.methods.get(&name).cloned() {
+                kb.singleton_methods.insert(name.clone(), m);
+            }
+            kb.private_methods.insert(name);
+        }
+    }
+
     defs(
         rt,
         "Object",
@@ -1424,6 +1438,42 @@ fn b_eq(_interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcO
 
 // ----- Module / Class ----------------------------------------------------
 
+/// The path of a class/module, resolving an anonymous class bound to a
+/// constant lazily (so `Outer::SetInner` works even when the class was created
+/// with `Class.new` and attached with `const_set`).
+fn class_path(interp: &Interp, c: &Class) -> Option<String> {
+    let (name, parent) = {
+        let b = c.borrow();
+        (b.name.clone(), b.lexical_parent.clone())
+    };
+    if !name.is_empty() {
+        return Some(name);
+    }
+    let parent = parent?;
+    let key = {
+        let pb = parent.borrow();
+        pb.constants.iter().find_map(|(k, v)| match v {
+            Value::Class(x) if Rc::ptr_eq(x, c) => Some(k.clone()),
+            _ => None,
+        })
+    }?;
+    match class_path(interp, &parent) {
+        Some(pn) if !pn.is_empty() => Some(format!("{pn}::{key}")),
+        _ => {
+            let kind = if parent.borrow().is_module {
+                "Module"
+            } else {
+                "Class"
+            };
+            Some(format!(
+                "#<{}:0x{:x}>::{key}",
+                kind,
+                interp.object_id(&Value::Class(parent.clone()))
+            ))
+        }
+    }
+}
+
 fn m_name(
     interp: &mut Interp,
     recv: Value,
@@ -1431,9 +1481,9 @@ fn m_name(
     _b: Option<Rc<ProcObj>>,
 ) -> RtResult {
     match recv {
-        Value::Class(c) => {
-            let name = c.borrow().name.clone();
-            if name.is_empty() {
+        Value::Class(c) => match class_path(interp, &c) {
+            Some(name) => Ok(Value::string(name)),
+            None => {
                 let kind = if c.borrow().is_module {
                     "Module"
                 } else {
@@ -1444,10 +1494,8 @@ fn m_name(
                     kind,
                     interp.object_id(&Value::Class(c.clone()))
                 )))
-            } else {
-                Ok(Value::string(name))
             }
-        }
+        },
         _ => Ok(Value::Nil),
     }
 }
@@ -2240,6 +2288,26 @@ fn m_const_set(
         Value::Class(c) => {
             if c.borrow().frozen {
                 return Err(interp.raise_exc("FrozenError", "can't modify frozen module"));
+            }
+            if let Value::Class(v) = &val {
+                let (pname, at_top) = {
+                    let b = c.borrow();
+                    (
+                        b.name.clone(),
+                        Rc::ptr_eq(c, &interp.rt.borrow().object_class),
+                    )
+                };
+                let mut vb = v.borrow_mut();
+                if vb.name.is_empty() && !pname.is_empty() {
+                    vb.name = if at_top {
+                        name.clone()
+                    } else {
+                        format!("{pname}::{name}")
+                    };
+                }
+                if vb.lexical_parent.is_none() {
+                    vb.lexical_parent = Some(c.clone());
+                }
             }
             c.borrow_mut().constants.insert(name, val.clone());
             Ok(val)
