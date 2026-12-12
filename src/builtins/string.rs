@@ -198,6 +198,7 @@ fn check_str_arg(interp: &mut Interp, v: &Value) -> Result<String, Flow> {
 fn s_add(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let a = check_str_arg(interp, &recv)?;
     let b = check_str_arg(interp, &arg(&args, 0))?;
+    interp.check_string_size(a.len().saturating_add(b.len()))?;
     Ok(new_str(a + &b))
 }
 fn s_mul(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
@@ -212,6 +213,7 @@ fn s_mul(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcO
     if (n as usize).saturating_mul(a.len()) > 100_000_000 {
         return Err(interp.raise_exc("RangeError", "argument too big"));
     }
+    interp.check_string_size((n as usize).saturating_mul(a.len()))?;
     Ok(new_str(a.repeat(n as usize)))
 }
 fn s_format(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
@@ -228,14 +230,22 @@ fn s_format(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
 }
 fn s_concat_mut(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let mut s = check_str_arg(interp, &recv)?;
+    let mut total = s.len();
     for a in &args {
         match a {
             Value::Int(i) => {
+                total += 1;
+                interp.check_string_size(total)?;
                 if let Some(c) = char::from_u32((*i & 0xff) as u32) {
                     s.push(c);
                 }
             }
-            _ => s.push_str(&check_str_arg(interp, a)?),
+            _ => {
+                let part = check_str_arg(interp, a)?;
+                total = total.saturating_add(part.len());
+                interp.check_string_size(total)?;
+                s.push_str(&part);
+            }
         }
     }
     mutate(interp, &recv, s)
@@ -1589,6 +1599,7 @@ fn pad(interp: &mut Interp, recv: &Value, width: i64, pad: &str, side: &str) -> 
         return Ok(new_str(s));
     }
     let missing = (width - len) as usize;
+    interp.check_string_size(width as usize)?;
     let p: Vec<char> = if pad.is_empty() { vec![' '] } else { pad.chars().collect() };
     let _ = p;
     let mut padding = String::new();

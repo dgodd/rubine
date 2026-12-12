@@ -129,6 +129,31 @@ fn wall_clock_timeout_stops_runaway_code() {
 }
 
 #[test]
+fn memory_limits_stop_large_allocations() {
+    let engine = Engine::new_with_limits(Limits {
+        max_string_bytes: Some(1_000),
+        max_collection_len: Some(100),
+        ..Default::default()
+    });
+
+    assert_eq!(engine.eval(r#""x" * 1000"#).unwrap().as_str().map(|s| s.len()), Some(1000));
+    let err = engine.eval(r#""x" * 1001"#).unwrap_err();
+    assert_eq!(err.class, "NoMemoryError");
+
+    let err = engine.eval("a = []; 101.times { a << 1 }; a").unwrap_err();
+    assert_eq!(err.class, "NoMemoryError");
+
+    let err = engine.eval("(1..101).to_a").unwrap_err();
+    assert_eq!(err.class, "NoMemoryError");
+
+    let err = engine.eval("h = {}; 101.times { |i| h[i] = i }; h").unwrap_err();
+    assert_eq!(err.class, "NoMemoryError");
+
+    // Below the caps everything still works.
+    assert_eq!(engine.eval("(1..100).to_a.length").unwrap().as_i64(), Some(100));
+}
+
+#[test]
 fn limits_apply_to_function_calls() {
     let engine = Engine::new();
     engine.eval("def spin; while true; end; end").unwrap();

@@ -43,6 +43,7 @@ fn main() {
         max_steps: Some(2_000_000),
         timeout: Some(Duration::from_millis(500)),
         max_depth: Some(1200),
+        ..Limits::default()
     });
     let transform = engine
         .prepare(

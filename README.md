@@ -97,15 +97,19 @@ let engine = Engine::new_with_limits(Limits {
     max_steps: Some(1_000_000),          // evaluator steps (AST nodes executed)
     timeout: Some(Duration::from_millis(500)), // wall-clock budget
     max_depth: Some(1200),               // recursion depth (default 1200)
+    max_string_bytes: Some(8 * 1024 * 1024), // largest single String (default 64 MiB)
+    max_collection_len: Some(500_000),   // largest Array/Hash (default 4,000,000)
 });
 
 let err = engine.eval("while true; end").unwrap_err();
 assert_eq!(err.class, "TimeoutError");
 ```
 
-Exceeding either budget raises a Ruby `TimeoutError` (a `RuntimeError` subclass), which a
-program may `rescue`. Limits are per `eval`/`call`. Note there is still no memory limit and
-no garbage collector (see Limitations).
+Exceeding a step or time budget raises a Ruby `TimeoutError` (a `RuntimeError` subclass),
+which a program may `rescue`. Exceeding a memory cap raises `NoMemoryError` before the
+String/Array/Hash is grown. Limits are per `eval`/`call`; both memory caps default to
+64 MiB per String and 4,000,000 elements per collection. There is still no general
+garbage collector (see Limitations).
 
 ### Stack usage
 

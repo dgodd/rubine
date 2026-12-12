@@ -398,6 +398,7 @@ fn a_initialize(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc
             return Err(interp.argument_error("wrong number of arguments"));
         }
         let n = n as usize;
+        interp.check_collection_size(n)?;
         if let Some(p) = &b {
             let mut out = Vec::with_capacity(n);
             for i in 0..n {
@@ -475,12 +476,16 @@ fn a_clear(interp: &mut Interp, recv: Value, _a: Vec<Value>, _b: Option<Rc<ProcO
 fn a_push(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     check_writable(interp, &recv)?;
     let a = arr(interp, &recv)?;
+    let new_len = a.borrow().elems.len().saturating_add(args.len());
+    interp.check_collection_size(new_len)?;
     a.borrow_mut().elems.extend(args);
     Ok(recv)
 }
 fn a_push_one(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     check_writable(interp, &recv)?;
     let a = arr(interp, &recv)?;
+    let new_len = a.borrow().elems.len().saturating_add(1);
+    interp.check_collection_size(new_len)?;
     a.borrow_mut().elems.push(arg(&args, 0));
     Ok(recv)
 }
@@ -520,6 +525,8 @@ fn a_shift(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
 fn a_unshift(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     check_writable(interp, &recv)?;
     let a = arr(interp, &recv)?;
+    let new_len = a.borrow().elems.len().saturating_add(args.len());
+    interp.check_collection_size(new_len)?;
     let mut e = a.borrow_mut();
     for (i, v) in args.into_iter().enumerate() {
         e.elems.insert(i, v);
@@ -537,6 +544,9 @@ fn a_insert(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
         return Err(interp.raise_exc("IndexError", "index too small"));
     }
     let pos = pos as usize;
+    let extra = args.len().saturating_sub(1);
+    let target = pos.max(e.elems.len()).saturating_add(extra);
+    interp.check_collection_size(target)?;
     if pos > e.elems.len() {
         while e.elems.len() < pos {
             e.elems.push(Value::Nil);
@@ -749,6 +759,8 @@ fn a_concat(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
     for x in args {
         let other = arr(interp, &x)?;
         let vals = other.borrow().elems.clone();
+        let new_len = a.borrow().elems.len().saturating_add(vals.len());
+        interp.check_collection_size(new_len)?;
         a.borrow_mut().elems.extend(vals);
     }
     Ok(recv)
@@ -756,7 +768,9 @@ fn a_concat(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pr
 fn a_plus(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
     let mut e = elems(interp, &recv)?;
     let other = arr(interp, &arg(&args, 0))?;
-    e.extend(other.borrow().elems.clone());
+    let more = other.borrow().elems.clone();
+    interp.check_collection_size(e.len().saturating_add(more.len()))?;
+    e.extend(more);
     Ok(Value::array(e))
 }
 fn a_minus(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<ProcObj>>) -> RtResult {
@@ -787,9 +801,14 @@ fn a_times(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc<Pro
             if n < 0 {
                 return Err(interp.argument_error("negative argument"));
             }
-            let mut out = Vec::new();
+            let n = n as usize;
+            if n == 0 || e.is_empty() {
+                return Ok(Value::array(Vec::new()));
+            }
+            interp.check_collection_size(e.len().saturating_mul(n))?;
+            let mut out = Vec::with_capacity(e.len() * n);
             for _ in 0..n {
-                out.extend(e.clone());
+                out.extend_from_slice(&e);
             }
             Ok(Value::array(out))
         }
@@ -1346,6 +1365,7 @@ fn a_fill(interp: &mut Interp, recv: Value, args: Vec<Value>, b: Option<Rc<ProcO
     } else {
         e.len()
     };
+    interp.check_collection_size(target_len)?;
     while e.len() < target_len {
         e.push(Value::Nil);
     }
@@ -1693,6 +1713,7 @@ fn a_index_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
                 i as usize
             };
             if args.len() == 2 {
+                interp.check_collection_size(idx.saturating_add(1))?;
                 while e.elems.len() <= idx {
                     e.elems.push(Value::Nil);
                 }
@@ -1706,6 +1727,8 @@ fn a_index_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
                     .clone()
                     .unwrap_or_else(|| vec![value.clone()]);
                 let end = idx.saturating_add(n as usize).min(e.elems.len());
+                let new_len = e.elems.len() - (end - idx) + vals.len();
+                interp.check_collection_size(new_len)?;
                 e.elems.splice(idx..end, vals);
             }
         }
@@ -1720,6 +1743,8 @@ fn a_index_set(interp: &mut Interp, recv: Value, args: Vec<Value>, _b: Option<Rc
             let vals = value_elems
                 .clone()
                 .unwrap_or_else(|| vec![value.clone()]);
+            let new_len = len - (en - s) + vals.len();
+            interp.check_collection_size(new_len)?;
             e.elems.splice(s..en, vals);
         }
         _ => {

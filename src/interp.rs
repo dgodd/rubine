@@ -53,6 +53,10 @@ pub struct Interp {
     /// Counts evaluator steps between clock checks.
     clock: u32,
     max_depth: usize,
+    /// Maximum length of a single String, in bytes.
+    max_string_bytes: Option<usize>,
+    /// Maximum number of elements in an Array or entries in a Hash.
+    max_collection_len: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -63,12 +67,14 @@ struct VisScope {
 
 impl Interp {
     pub fn new(rt: Rc<RefCell<Runtime>>) -> Interp {
-        let (steps_left, deadline, max_depth) = {
+        let (steps_left, deadline, max_depth, max_string_bytes, max_collection_len) = {
             let r = rt.borrow();
             (
                 r.limits.max_steps,
                 r.limits.timeout.map(|t| Instant::now() + t),
                 r.limits.max_depth.unwrap_or(1200),
+                r.limits.max_string_bytes,
+                r.limits.max_collection_len,
             )
         };
         Interp {
@@ -83,7 +89,35 @@ impl Interp {
             deadline,
             clock: 0,
             max_depth,
+            max_string_bytes,
+            max_collection_len,
         }
+    }
+
+    /// Reject a String longer than the configured cap before it is allocated.
+    pub fn check_string_size(&mut self, len: usize) -> Result<(), Flow> {
+        if let Some(max) = self.max_string_bytes {
+            if len > max {
+                return Err(self.raise_exc(
+                    "NoMemoryError",
+                    format!("string length {len} exceeds the configured limit of {max} bytes"),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Reject an Array/Hash longer than the configured cap before it grows.
+    pub fn check_collection_size(&mut self, len: usize) -> Result<(), Flow> {
+        if let Some(max) = self.max_collection_len {
+            if len > max {
+                return Err(self.raise_exc(
+                    "NoMemoryError",
+                    format!("collection length {len} exceeds the configured limit of {max}"),
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Account for one evaluator step, enforcing the configured budget.
@@ -2207,6 +2241,7 @@ impl Interp {
                     if (r.exclude_end && i >= *b) || (!r.exclude_end && i > *b) {
                         break;
                     }
+                    self.check_collection_size(out.len() + 1)?;
                     out.push(Value::Int(i));
                     i = match i.checked_add(1) {
                         Some(x) => x,
@@ -2242,6 +2277,7 @@ impl Interp {
                 let mut out = Vec::new();
                 let mut i = *a;
                 while i <= limit {
+                    self.check_collection_size(out.len() + 1)?;
                     out.push(Value::Int(i));
                     i = match i.checked_add(1) {
                         Some(x) => x,
@@ -2511,6 +2547,7 @@ impl Interp {
                     return Ok(());
                 }
             }
+            self.check_collection_size(len + 1)?;
             h.borrow_mut().entries.push((key, val));
             return Ok(());
         }
@@ -2544,6 +2581,7 @@ impl Interp {
             }))),
             other => other,
         };
+        self.check_collection_size(h.borrow().entries.len() + 1)?;
         h.borrow_mut().entries.push((key, val));
         Ok(())
     }

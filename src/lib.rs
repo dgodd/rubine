@@ -68,7 +68,7 @@ impl std::error::Error for RubyError {}
 
 /// Bounds on a single `eval`/`call` used to run untrusted code. A `None` field
 /// means that particular bound is disabled.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Limits {
     /// Maximum number of evaluator steps (roughly, AST nodes executed).
     pub max_steps: Option<u64>,
@@ -76,6 +76,23 @@ pub struct Limits {
     pub timeout: Option<Duration>,
     /// Maximum evaluator recursion depth (defaults to 1200).
     pub max_depth: Option<usize>,
+    /// Maximum length of a single String, in bytes. Defaults to 64 MiB.
+    pub max_string_bytes: Option<usize>,
+    /// Maximum number of elements in an Array or entries in a Hash. Defaults
+    /// to 4,000,000 (about 32 MiB of `mrb_value`-sized slots for an Array).
+    pub max_collection_len: Option<usize>,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits {
+            max_steps: None,
+            timeout: None,
+            max_depth: None,
+            max_string_bytes: Some(64 * 1024 * 1024),
+            max_collection_len: Some(4_000_000),
+        }
+    }
 }
 
 fn flow_error(_rt: &Rc<RefCell<Runtime>>, flow: Flow) -> RubyError {
