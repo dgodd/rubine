@@ -67,6 +67,13 @@ Rust ↔ Ruby conversions are implemented for `()`, `bool`, `i64`, `i32`, `usize
 `Engine` is cheap to clone and shares runtime state through `Rc<RefCell<...>>`. It is
 single-threaded and not `Send`.
 
+### Examples
+
+- `cargo run --example embed` — run a Ruby hash-to-hash transform, reuse a prepared
+  function, and stop runaway code with `Limits`.
+- `cargo run --release --example bench_calls` — measure the Rust ↔ Ruby call boundary
+  (one-shot vs. prepared calls, and bare interpreter dispatch).
+
 ### Errors
 
 Ruby exceptions come back as `RubyError { class, message, parse, backtrace }`; parse
