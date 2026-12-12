@@ -161,6 +161,34 @@ fn serde_feature_works() {
 }
 
 #[test]
+fn cloned_module_and_lambda_visibility() {
+    let engine = Engine::new();
+    assert!(
+        engine
+            .eval(
+                r#"
+                module M1; def initialize; super(); end; def foo; true; end; end
+                class B; include M1.clone; end
+                B.new.foo
+                "#
+            )
+            .unwrap()
+            .truthy()
+    );
+    let err = engine
+        .eval(
+            r#"
+            f = nil
+            c = Class.new { private; f = -> { def bad!; 1; end } }
+            f.call
+            c.new.bad!
+            "#,
+        )
+        .unwrap_err();
+    assert_eq!(err.class, "NoMethodError");
+}
+
+#[test]
 fn class_variables_are_shared() {
     let engine = Engine::new();
     assert_eq!(
@@ -435,7 +463,7 @@ fn spec_pass_counts_do_not_regress() {
         ("integer", 46, 0),
         ("literals", 9, 1),
         ("methods", 12, 0),
-        ("module", 77, 9),
+        ("module", 79, 7),
         ("proc", 16, 0),
         ("range", 26, 0),
         ("string", 107, 0),

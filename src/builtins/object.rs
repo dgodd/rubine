@@ -107,6 +107,7 @@ pub fn install(rt: &mut Runtime) {
             ("instance_variable_set", o_ivar_set),
             ("remove_instance_variable", o_remove_ivar),
             ("display", k_print),
+            ("initialize", o_initialize),
             ("stress", k_nil),
             ("extend", k_extend),
             ("instance_eval", k_instance_eval),
@@ -519,6 +520,7 @@ fn clone_kind(kind: &ProcKind) -> ProcKind {
             super_class,
             singleton_for,
             const_scope,
+            lexical_vis,
         } => ProcKind::Ruby {
             params: params.clone(),
             body: body.clone(),
@@ -530,6 +532,7 @@ fn clone_kind(kind: &ProcKind) -> ProcKind {
             super_class: super_class.clone(),
             singleton_for: singleton_for.clone(),
             const_scope: const_scope.clone(),
+            lexical_vis: *lexical_vis,
         },
         ProcKind::Native(f) => ProcKind::Native(f.clone()),
     }
@@ -1500,6 +1503,22 @@ fn m_name(
     }
 }
 
+/// Copy a method so it belongs to `class`; `super` from a cloned module's
+/// method must resume after the clone in the including class's ancestry.
+fn rebind_method(m: &Method, class: &Class) -> Method {
+    match m {
+        Method::Ruby(rm) => Method::Ruby(Rc::new(crate::value::RubyMethod {
+            name: rm.name.clone(),
+            params: rm.params.clone(),
+            body: rm.body.clone(),
+            defining_class: class.clone(),
+            const_scope: rm.const_scope.clone(),
+            singleton_target: rm.singleton_target.clone(),
+        })),
+        other => other.clone(),
+    }
+}
+
 fn m_module_dup(
     interp: &mut Interp,
     recv: Value,
@@ -1514,8 +1533,16 @@ fn m_module_dup(
     let copy = new_class("", s.superclass.clone(), s.is_module);
     {
         let mut c = copy.borrow_mut();
-        c.methods = s.methods.clone();
-        c.singleton_methods = s.singleton_methods.clone();
+        c.methods = s
+            .methods
+            .iter()
+            .map(|(k, m)| (k.clone(), rebind_method(m, &copy)))
+            .collect();
+        c.singleton_methods = s
+            .singleton_methods
+            .iter()
+            .map(|(k, m)| (k.clone(), rebind_method(m, &copy)))
+            .collect();
         c.constants = s.constants.clone();
         c.includes = s.includes.clone();
         c.prepends = s.prepends.clone();
@@ -1830,6 +1857,7 @@ fn k_instance_eval(
                 super_class: super_class.clone(),
                 singleton_for: Some(recv.clone()),
                 const_scope: const_scope.clone().or_else(|| Some(defining_class.clone())),
+                lexical_vis: None,
             },
             ProcKind::Native(f) => ProcKind::Native(f.clone()),
         },
@@ -2353,6 +2381,7 @@ fn m_class_eval(
                 super_class: super_class.clone(),
                 singleton_for: None,
                 const_scope: const_scope.clone().or_else(|| Some(defining_class.clone())),
+                lexical_vis: None,
             },
             ProcKind::Native(f) => ProcKind::Native(f.clone()),
         },
@@ -2928,6 +2957,7 @@ fn reclass_proc(p: &Rc<ProcObj>, self_val: Value, class: Class) -> Rc<ProcObj> {
                 super_class: super_class.clone(),
                 singleton_for: None,
                 const_scope: const_scope.clone().or_else(|| Some(defining_class.clone())),
+                lexical_vis: None,
             },
             ProcKind::Native(f) => ProcKind::Native(f.clone()),
         },

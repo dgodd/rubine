@@ -35,6 +35,9 @@ pub struct Frame {
     /// the definition target (a `class_eval` block reads constants from where
     /// it was written, not from the receiver).
     pub const_scope: Option<Class>,
+    /// For a block/proc body, the default method visibility where it was
+    /// written; a `def` inside it keeps that visibility when it runs later.
+    pub block_vis: Option<Vis>,
 }
 
 pub struct Interp {
@@ -164,6 +167,7 @@ impl Interp {
             is_method: false,
             singleton_for: None,
             const_scope: None,
+            block_vis: None,
         });
         let env = Env::root();
         let r = self.eval_nodes(nodes, &env);
@@ -189,6 +193,7 @@ impl Interp {
             is_method: false,
             singleton_for: None,
             const_scope: None,
+            block_vis: None,
         });
         let r = self.send(main, name, args, None);
         self.frames.pop();
@@ -595,6 +600,7 @@ impl Interp {
                         Value::Class(c) => Some(c.clone()),
                         _ => None,
                     },
+                    block_vis: None,
                 });
                 let cenv = Env::root();
                 self.vis_stack.push(VisScope {
@@ -697,6 +703,7 @@ impl Interp {
                     sn,
                     sc,
                     Some(self.const_class()),
+                    Some(self.current_vis(false)),
                 );
                 self.lambda_cache.insert(key, Value::Proc(p.clone()));
                 Ok(Value::Proc(p))
@@ -825,6 +832,7 @@ impl Interp {
                 sn,
                 sc,
                 Some(self.const_class()),
+                Some(self.current_vis(false)),
             )
         }))
     }
@@ -1030,7 +1038,11 @@ impl Interp {
         } else if in_singleton_body {
             self.current_vis(true)
         } else {
-            self.current_vis(false)
+            // A block/proc carries the default visibility where it was written;
+            // a `def` in a lambda keeps it when the lambda runs later.
+            self.frame()
+                .block_vis
+                .unwrap_or_else(|| self.current_vis(false))
         };
         if let Some(t) = target {
             match t {
@@ -1243,6 +1255,7 @@ impl Interp {
                     is_method: false,
                     singleton_for: None,
                     const_scope: None,
+                    block_vis: None,
                 });
                 let cenv = Env::root();
                 self.vis_stack.push(VisScope {
@@ -1390,6 +1403,7 @@ impl Interp {
                     self.nearest_super().0,
                     self.nearest_super().1,
                     Some(self.const_class()),
+                    Some(self.current_vis(false)),
                 )),
                 None => self.eval_block_arg(args, None, env)?,
             };
@@ -1979,6 +1993,7 @@ impl Interp {
                     is_method: true,
                     singleton_for: rm.singleton_target.clone(),
                     const_scope: rm.const_scope.clone(),
+                    block_vis: None,
                 });
                 let bind = self.bind_params(&rm.params, &args, block, &env, true);
                 let r = match bind {
@@ -2023,6 +2038,7 @@ impl Interp {
                 super_class,
                 singleton_for,
                 const_scope,
+                lexical_vis,
             } => {
                 let arity = params.arity();
                 if !p.lambda {
@@ -2048,6 +2064,7 @@ impl Interp {
                     is_method: false,
                     singleton_for: singleton_for.clone(),
                     const_scope: const_scope.clone(),
+                    block_vis: *lexical_vis,
                 });
                 let bind = self.bind_params(params, &args, call_block, &benv, p.lambda);
                 if bind.is_ok()

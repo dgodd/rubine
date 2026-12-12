@@ -629,6 +629,9 @@ pub enum ProcKind {
         /// Lexical class for constant lookup, kept from where the block was
         /// written even when `class_eval` rebinds its definition target.
         const_scope: Option<Class>,
+        /// Default method visibility of the scope the block was written in, so
+        /// a `def` inside a lambda keeps it when the lambda runs later.
+        lexical_vis: Option<Vis>,
     },
     Native(Rc<dyn Fn(&mut Interp, Vec<Value>) -> RtResult>),
 }
@@ -658,6 +661,7 @@ impl ProcObj {
         super_name: Option<String>,
         super_class: Option<Class>,
         const_scope: Option<Class>,
+        lexical_vis: Option<Vis>,
     ) -> Rc<ProcObj> {
         Rc::new(ProcObj {
             ivars: std::cell::RefCell::new(std::collections::HashMap::new()),
@@ -674,6 +678,7 @@ impl ProcObj {
                 super_class,
                 singleton_for: None,
                 const_scope,
+                lexical_vis,
             },
         })
     }
@@ -687,6 +692,7 @@ impl ProcObj {
         super_name: Option<String>,
         super_class: Option<Class>,
         const_scope: Option<Class>,
+        lexical_vis: Option<Vis>,
     ) -> Rc<ProcObj> {
         Rc::new(ProcObj {
             ivars: std::cell::RefCell::new(std::collections::HashMap::new()),
@@ -703,6 +709,7 @@ impl ProcObj {
                 super_class,
                 singleton_for: None,
                 const_scope,
+                lexical_vis,
             },
         })
     }
