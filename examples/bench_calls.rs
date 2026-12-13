@@ -218,4 +218,48 @@ fn main() {
         );
         std::hint::black_box(acc);
     }
+
+    // 8. Prepared function, full embedding path: Rust map -> Ruby hash, call,
+    //    Ruby hash -> Rust map. This is the recommended hot-loop API.
+    {
+        let engine = Engine::new();
+        let f = engine.prepare(work, "transform").unwrap();
+        let iters = 200_000usize;
+        for i in 0..1000 {
+            std::hint::black_box(f.call_hash(input(i)).unwrap());
+        }
+        let start = Instant::now();
+        let mut acc = 0i64;
+        for i in 0..iters {
+            let out = f.call_hash(input(i as i64)).unwrap();
+            acc += out["sum"].as_i64().unwrap();
+        }
+        let d = start.elapsed();
+        println!(
+            "PreparedFunction::call_hash (map in+out):    {}",
+            per_call(d, iters)
+        );
+        std::hint::black_box(acc);
+    }
+
+    // 9. Prepared function, map in and Value out (no conversion out).
+    {
+        let engine = Engine::new();
+        let f = engine.prepare(work, "transform").unwrap();
+        let iters = 300_000usize;
+        for i in 0..1000 {
+            std::hint::black_box(f.call_with_hash(input(i)).unwrap());
+        }
+        let start = Instant::now();
+        let mut acc = 0i64;
+        for i in 0..iters {
+            acc += hash_sum(&f.call_with_hash(input(i as i64)).unwrap());
+        }
+        let d = start.elapsed();
+        println!(
+            "PreparedFunction::call_with_hash (map in):   {}",
+            per_call(d, iters)
+        );
+        std::hint::black_box(acc);
+    }
 }
