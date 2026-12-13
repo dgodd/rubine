@@ -51,6 +51,8 @@ pub struct Lexer {
 struct HeredocSpec {
     term: String,
     indent: bool,
+    /// `<<~` squiggly heredoc: strip the common leading indentation.
+    squiggly: bool,
     quote: Option<char>,
     token_index: usize,
     /// When set, the heredoc appeared inside a string interpolation. The
@@ -611,7 +613,8 @@ impl Lexer {
         self.pending_heredocs.push(HeredocSpec {
             term,
             indent: indent || strip_tilde,
-            quote: if strip_tilde { Some('~') } else { quote },
+            squiggly: strip_tilde,
+            quote,
             token_index,
             patch: None,
         });
@@ -641,6 +644,9 @@ impl Lexer {
 
     fn read_heredoc_body(&mut self, spec: &HeredocSpec) -> Result<Vec<RawStrPart>, String> {
         let mut body = String::new();
+        // For squiggly heredocs we need every line before we can strip the
+        // common indentation, so collect them first.
+        let mut lines: Vec<(String, bool)> = Vec::new();
         loop {
             if self.peek().is_none() {
                 break;
@@ -664,16 +670,40 @@ impl Lexer {
                 }
                 break;
             }
-            if spec.quote == Some('~') {
-                body.push_str(line.trim_start());
+            // Consume the line's newline before reading any nested heredoc so
+            // that their bodies begin on the following line.
+            let had_nl = self.peek() == Some('\n');
+            if had_nl {
+                self.bump();
+            }
+            let line = self.read_nested_heredocs_in_line(&line)?;
+            if spec.squiggly {
+                lines.push((line, had_nl));
             } else {
                 body.push_str(&line);
+                if had_nl {
+                    body.push('\n');
+                }
             }
-            if self.peek() == Some('\n') {
-                body.push('\n');
-                self.bump();
-            } else {
+            if !had_nl {
                 break;
+            }
+        }
+        if spec.squiggly {
+            // Strip the smallest run of leading spaces found on any non-blank
+            // line (tabs are not treated as indentation).
+            let min = lines
+                .iter()
+                .filter(|(l, _)| !l.trim().is_empty())
+                .map(|(l, _)| l.chars().take_while(|c| *c == ' ').count())
+                .min()
+                .unwrap_or(0);
+            for (l, had_nl) in &lines {
+                let skip = l.chars().take(min).take_while(|c| *c == ' ').count();
+                body.extend(l.chars().skip(skip));
+                if *had_nl {
+                    body.push('\n');
+                }
             }
         }
         Ok(match spec.quote {
@@ -686,6 +716,100 @@ impl Lexer {
                 })
                 .collect(),
         })
+    }
+
+    /// A heredoc body line may itself contain interpolations with nested
+    /// heredocs (`#{<<TAG}`). Ruby reads each nested body immediately after the
+    /// line that declares it, so consume those bodies now and splice them into
+    /// the line as string literals.
+    fn read_nested_heredocs_in_line(&mut self, line: &str) -> Result<String, String> {
+        if !line.contains("#{") {
+            return Ok(line.to_string());
+        }
+        let chars: Vec<char> = line.chars().collect();
+        let mut out = String::new();
+        let mut i = 0;
+        while i < chars.len() {
+            if chars[i] == '#' && chars.get(i + 1) == Some(&'{') {
+                out.push('#');
+                out.push('{');
+                i += 2;
+                let mut depth = 1usize;
+                let mut code = String::new();
+                while i < chars.len() {
+                    let c = chars[i];
+                    match c {
+                        '{' => {
+                            depth += 1;
+                            code.push(c);
+                            i += 1;
+                        }
+                        '}' => {
+                            depth -= 1;
+                            i += 1;
+                            if depth == 0 {
+                                break;
+                            }
+                            code.push(c);
+                        }
+                        '\'' | '"' => {
+                            let q = c;
+                            code.push(c);
+                            i += 1;
+                            while i < chars.len() {
+                                let x = chars[i];
+                                code.push(x);
+                                i += 1;
+                                if x == '\\' {
+                                    if i < chars.len() {
+                                        code.push(chars[i]);
+                                        i += 1;
+                                    }
+                                } else if x == q {
+                                    break;
+                                }
+                            }
+                        }
+                        _ => {
+                            code.push(c);
+                            i += 1;
+                        }
+                    }
+                }
+                out.push_str(&self.patch_interp_heredocs(&code)?);
+                out.push('}');
+            } else {
+                out.push(chars[i]);
+                i += 1;
+            }
+        }
+        Ok(out)
+    }
+
+    fn patch_interp_heredocs(&mut self, code: &str) -> Result<String, String> {
+        let starts = interp_heredoc_starts(code);
+        if starts.is_empty() {
+            return Ok(code.to_string());
+        }
+        let chars: Vec<char> = code.chars().collect();
+        let mut out = String::new();
+        let mut pos = 0;
+        for (start, end, term, indent, squiggly, quote) in starts {
+            out.extend(chars[pos..start].iter());
+            let nested = HeredocSpec {
+                term,
+                indent,
+                squiggly,
+                quote,
+                token_index: usize::MAX,
+                patch: None,
+            };
+            let parts = self.read_heredoc_body(&nested)?;
+            out.push_str(&heredoc_to_literal(&parts));
+            pos = end;
+        }
+        out.extend(chars[pos..].iter());
+        Ok(out)
     }
 
     fn read_ident(&mut self) -> Result<String, String> {
@@ -928,6 +1052,11 @@ impl Lexer {
         let mut cur = String::new();
         let mut started = false;
         let mut depth = 1usize;
+        // Heredocs declared inside an interpolation are read when the current
+        // line ends. Their bodies are spliced back in via placeholders.
+        let mut pending: Vec<(String, HeredocSpec)> = Vec::new();
+        let mut literals: Vec<(String, String)> = Vec::new();
+        let mut next_ph = 0usize;
         loop {
             let c = self.peek().ok_or_else(|| {
                 format!(
@@ -958,6 +1087,12 @@ impl Lexer {
                     words.push(std::mem::take(&mut cur));
                     started = false;
                 }
+                if c == '\n' && !pending.is_empty() {
+                    for (ph, spec) in std::mem::take(&mut pending) {
+                        let parts = self.read_heredoc_body(&spec)?;
+                        literals.push((ph, heredoc_to_literal(&parts)));
+                    }
+                }
                 continue;
             }
             if c == '\\' {
@@ -987,23 +1122,52 @@ impl Lexer {
                 continue;
             }
             if upper && c == '#' && self.peek_at(1) == Some('{') {
-                cur.push('#');
                 self.bump();
-                cur.push('{');
                 self.bump();
+                let mut code = String::new();
                 let mut d = 1usize;
                 while let Some(x) = self.peek() {
                     self.bump();
-                    cur.push(x);
                     if x == '{' {
                         d += 1;
+                        code.push(x);
                     } else if x == '}' {
                         d -= 1;
                         if d == 0 {
                             break;
                         }
+                        code.push(x);
+                    } else {
+                        code.push(x);
                     }
                 }
+                // Pull any heredoc bodies out of the interpolation and leave
+                // a placeholder to be filled once the bodies are read.
+                let chars: Vec<char> = code.chars().collect();
+                let mut patched = String::new();
+                let mut pos = 0;
+                for (start, end, term, indent, squiggly, quote) in interp_heredoc_starts(&code) {
+                    patched.extend(chars[pos..start].iter());
+                    let ph = format!("\u{e000}{next_ph}\u{e000}");
+                    next_ph += 1;
+                    pending.push((
+                        ph.clone(),
+                        HeredocSpec {
+                            term,
+                            indent,
+                            squiggly,
+                            quote,
+                            token_index: usize::MAX,
+                            patch: None,
+                        },
+                    ));
+                    patched.push_str(&ph);
+                    pos = end;
+                }
+                patched.extend(chars[pos..].iter());
+                cur.push_str("#{");
+                cur.push_str(&patched);
+                cur.push('}');
                 started = true;
                 continue;
             }
@@ -1017,7 +1181,19 @@ impl Lexer {
         let mut out = Vec::with_capacity(words.len());
         for w in words {
             if upper {
-                out.push(parse_interpolated(&w, self.line)?);
+                let mut parts = parse_interpolated(&w, self.line)?;
+                if !literals.is_empty() {
+                    for part in &mut parts {
+                        if let RawStrPart::Interp(code) = part {
+                            for (ph, lit) in &literals {
+                                if code.contains(ph.as_str()) {
+                                    *code = code.replace(ph.as_str(), lit);
+                                }
+                            }
+                        }
+                    }
+                }
+                out.push(parts);
             } else {
                 out.push(vec![RawStrPart::Lit(w)]);
             }
@@ -1205,10 +1381,11 @@ impl Lexer {
                 }
                 let code = self.read_interpolation()?;
                 let part_index = parts.len();
-                for (start, end, term, indent, quote) in interp_heredoc_starts(&code) {
+                for (start, end, term, indent, squiggly, quote) in interp_heredoc_starts(&code) {
                     self.pending_heredocs.push(HeredocSpec {
                         term,
                         indent,
+                        squiggly,
                         quote,
                         token_index: usize::MAX,
                         patch: Some(InterpPatch {
@@ -1322,9 +1499,9 @@ fn patch_interp_part(tok: &mut Tok, patch: &InterpPatch, literal: &str) {
 }
 
 /// Find heredoc tags inside interpolation source such as `#{<<TAG}`.
-/// Returns `(start, end, term, indent, quote)` where `start..end` is the char
-/// range to replace with the heredoc body.
-fn interp_heredoc_starts(code: &str) -> Vec<(usize, usize, String, bool, Option<char>)> {
+/// Returns `(start, end, term, indent, squiggly, quote)` where `start..end` is
+/// the char range to replace with the heredoc body.
+fn interp_heredoc_starts(code: &str) -> Vec<(usize, usize, String, bool, bool, Option<char>)> {
     let chars: Vec<char> = code.chars().collect();
     let mut out = Vec::new();
     let mut i = 0;
@@ -1332,8 +1509,10 @@ fn interp_heredoc_starts(code: &str) -> Vec<(usize, usize, String, bool, Option<
         if chars[i] == '<' && chars[i + 1] == '<' {
             let mut j = i + 2;
             let mut indent = false;
+            let mut squiggly = false;
             if matches!(chars.get(j), Some('-' | '~')) {
                 indent = true;
+                squiggly = chars.get(j) == Some(&'~');
                 j += 1;
             }
             let quote = match chars.get(j) {
@@ -1363,7 +1542,7 @@ fn interp_heredoc_starts(code: &str) -> Vec<(usize, usize, String, bool, Option<
                     {
                         j += 1;
                     }
-                    out.push((i, j, term, indent, quote));
+                    out.push((i, j, term, indent, squiggly, quote));
                     i = j;
                     continue;
                 }

@@ -235,6 +235,102 @@ fn const_get_rereads_the_path_after_const_missing() {
 }
 
 #[test]
+fn nested_heredocs_read_in_declaration_order() {
+    let engine = Engine::new();
+    // A heredoc declared inside another heredoc's interpolation has its body
+    // read right after the declaring line, before the outer body continues.
+    let v = engine
+        .eval(
+            r#"
+            [1, <<XXX1,
+foo #{<<XXX2} bar
+222 #{<<XXX3} 444
+333
+XXX3
+5
+XXX2
+6
+XXX1
+                9]
+            "#,
+        )
+        .unwrap();
+    let Value::Array(a) = v else {
+        panic!("expected Array, got {v:?}");
+    };
+    let elems = a.borrow().elems.clone();
+    assert_eq!(elems.len(), 3);
+    assert_eq!(elems[0].as_i64(), Some(1));
+    assert_eq!(
+        elems[1].as_str().unwrap(),
+        "foo 222 333\n 444\n5\n bar\n6\n"
+    );
+    assert_eq!(elems[2].as_i64(), Some(9));
+}
+
+#[test]
+fn squiggly_heredoc_strips_common_indentation() {
+    let engine = Engine::new();
+    assert_eq!(
+        engine
+            .eval("<<~A\n    x\n      y\n  A\n")
+            .unwrap()
+            .as_str()
+            .unwrap(),
+        "x\n  y\n"
+    );
+    // A blank line is preserved but ignored when computing the indentation.
+    assert_eq!(
+        engine
+            .eval("<<~A\n\n    x\n  A\n")
+            .unwrap()
+            .as_str()
+            .unwrap(),
+        "\nx\n"
+    );
+    // Quoted squiggly heredocs stay non-interpolating.
+    assert_eq!(
+        engine
+            .eval("<<~'A'\n  #{1 + 2}\n  A\n")
+            .unwrap()
+            .as_str()
+            .unwrap(),
+        "#{1 + 2}\n"
+    );
+}
+
+#[test]
+fn interpolation_assignment_declares_an_enclosing_local() {
+    let engine = Engine::new();
+    // Assigning inside `#{...}` introduces a local in the surrounding scope.
+    let v = engine.eval(r##"x = "#{y = 5}"; [x, y]"##).unwrap();
+    let Value::Array(a) = v else {
+        panic!("expected Array, got {v:?}");
+    };
+    let vals: Vec<Value> = a.borrow().elems.clone();
+    assert_eq!(vals[0].as_str().unwrap(), "5");
+    assert_eq!(vals[1].as_i64(), Some(5));
+}
+
+#[test]
+fn heredoc_inside_percent_word_array() {
+    let engine = Engine::new();
+    let v = engine
+        .eval("%W( 1 #{<<WWW} 3\nwww\nWWW\n      4 5 )")
+        .unwrap();
+    let Value::Array(a) = v else {
+        panic!("expected Array, got {v:?}");
+    };
+    let got: Vec<String> = a
+        .borrow()
+        .elems
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(got, vec!["1", "www\n", "3", "4", "5"]);
+}
+
+#[test]
 fn class_variables_are_shared() {
     let engine = Engine::new();
     assert_eq!(
@@ -507,7 +603,7 @@ fn spec_pass_counts_do_not_regress() {
         ("float", 31, 1),
         ("hash", 56, 2),
         ("integer", 46, 0),
-        ("literals", 9, 1),
+        ("literals", 10, 0),
         ("methods", 12, 0),
         ("module", 81, 5),
         ("proc", 16, 0),

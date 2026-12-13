@@ -230,17 +230,17 @@ The repository contains the upstream mruby core specs in `specs/mruby/`. Current
 | `string.rb` | 107 passed, 0 failed |
 | `exception.rb` | 48 passed, 0 failed, 2 skipped |
 | `kernel.rb` | 43 passed, 8 failed |
-| `literals.rb` | 9 passed, 1 failed, 2 skipped |
+| `literals.rb` | 10 passed, 0 failed, 2 skipped |
 
 Run any file with `./target/debug/rubine --spec specs/mruby/<name>.rb`.
 
 The remaining failures are concentrated in mruby-specific corners: exact float boxing
 identity, `GC.stat` debt simulation, a few mruby-internal hash reentry/`__except`
-regression specs, array heap-capacity/GC-buffer internals, a nested heredoc inside a
-heredoc interpolation, `Module#prepend`/constant-lookup edges that need a real singleton
-class object, and the `TestNotImplement` fixture. `string.rb` and `exception.rb` fully
-pass; `string.rb` does so without a regexp engine (String-pattern methods work, regexp
-arguments are rejected). `kernel.rb` runs to completion
+regression specs, array heap-capacity/GC-buffer internals, `Module#prepend`/constant-lookup
+edges that need a real singleton class object, and the `TestNotImplement` fixture.
+`string.rb`, `exception.rb` and `literals.rb` fully pass; `string.rb` does so without a
+regexp engine (String-pattern methods work, regexp arguments are rejected). `kernel.rb`
+runs to completion
 (`respond_to_missing?`/`method_missing` and instance variables on all value types work),
 and `module.rb` supports `module_function`, `private_constant`/`public_constant`/
 `deprecate_constant`, visibility enforcement, `prepend` ordering and cycle detection,

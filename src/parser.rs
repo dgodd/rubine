@@ -31,18 +31,40 @@ pub fn parse_program(src: &str) -> Result<Vec<Node>, String> {
 }
 
 impl Parser {
-    fn sub(src: &str, locals: HashSet<String>) -> Result<Vec<Node>, String> {
+    /// Parse an isolated snippet (string interpolation, `%` literal, ...) in
+    /// the given local scope. Also returns the locals the snippet itself
+    /// declared at its top level, so the caller can make assignments such as
+    /// `"#{x = 1}"` visible to the surrounding scope.
+    fn sub(src: &str, locals: HashSet<String>) -> Result<(Vec<Node>, HashSet<String>), String> {
         let tokens = tokenize(src)?;
         let mut p = Parser {
             tokens,
             pos: 0,
-            scopes: vec![locals],
+            scopes: vec![locals.clone()],
             disallow_do: 0,
             no_assign: false,
             no_bar: false,
             no_colon_colon: false,
         };
-        p.parse_program()
+        let nodes = p.parse_program()?;
+        let mut declared = HashSet::new();
+        if let Some(base) = p.scopes.first() {
+            for name in base {
+                if !locals.contains(name) {
+                    declared.insert(name.clone());
+                }
+            }
+        }
+        Ok((nodes, declared))
+    }
+
+    /// Run `sub` and declare any locals it introduced in the current scope.
+    fn parse_interp(&mut self, code: &str) -> Result<Vec<Node>, String> {
+        let (nodes, declared) = Parser::sub(code, self.flat_locals())?;
+        for name in declared {
+            self.declare(&name);
+        }
+        Ok(nodes)
     }
 
     fn flat_locals(&self) -> HashSet<String> {
@@ -1225,7 +1247,7 @@ impl Parser {
                     match p {
                         RawStrPart::Lit(s) => out.push(StrPart::Lit(s)),
                         RawStrPart::Interp(code) => {
-                            let nodes = Parser::sub(&code, self.flat_locals())?;
+                            let nodes = self.parse_interp(&code)?;
                             let expr = nodes.into_iter().last().unwrap_or(Node::Nil);
                             out.push(StrPart::Interp(Box::new(expr)));
                         }
@@ -1240,7 +1262,7 @@ impl Parser {
                     match p {
                         RawStrPart::Lit(s) => out.push(StrPart::Lit(s)),
                         RawStrPart::Interp(code) => {
-                            let nodes = Parser::sub(&code, self.flat_locals())?;
+                            let nodes = self.parse_interp(&code)?;
                             let expr = nodes.into_iter().last().unwrap_or(Node::Nil);
                             out.push(StrPart::Interp(Box::new(expr)));
                         }
@@ -1257,7 +1279,7 @@ impl Parser {
                         match p {
                             RawStrPart::Lit(s) => out.push(StrPart::Lit(s)),
                             RawStrPart::Interp(code) => {
-                                let nodes = Parser::sub(&code, self.flat_locals())?;
+                                let nodes = self.parse_interp(&code)?;
                                 let expr = nodes.into_iter().last().unwrap_or(Node::Nil);
                                 out.push(StrPart::Interp(Box::new(expr)));
                             }
@@ -1277,7 +1299,7 @@ impl Parser {
                             match p {
                                 RawStrPart::Lit(s) => out.push(StrPart::Lit(s)),
                                 RawStrPart::Interp(code) => {
-                                    let nodes = Parser::sub(&code, self.flat_locals())?;
+                                    let nodes = self.parse_interp(&code)?;
                                     let expr = nodes.into_iter().last().unwrap_or(Node::Nil);
                                     out.push(StrPart::Interp(Box::new(expr)));
                                 }
