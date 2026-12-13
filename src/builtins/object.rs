@@ -2247,7 +2247,8 @@ fn m_const_get(
     args: Vec<Value>,
     _b: Option<Rc<ProcObj>>,
 ) -> RtResult {
-    let name = const_name(interp, &arg(&args, 0))?;
+    let arg0 = arg(&args, 0);
+    let name = const_name(interp, &arg0)?;
     let inherit = args.get(1).map(Value::truthy).unwrap_or(true);
     let base = match &recv {
         Value::Class(c) => c.clone(),
@@ -2265,11 +2266,18 @@ fn m_const_get(
     let base_val = Value::Class(base);
     if interp.respond_to(&base_val, "const_missing") {
         let v = interp.send(base_val, "const_missing", vec![Value::symbol(first)], None)?;
-        let rest: Vec<&str> = name
+        // `const_missing` may mutate the path string it was given; re-read it
+        // so the remaining segments reflect the current contents.
+        let current = match &arg0 {
+            Value::Str(s) => s.borrow().s.clone(),
+            _ => name.clone(),
+        };
+        let rest: Vec<String> = current
             .trim_start_matches("::")
             .split("::")
             .skip(1)
             .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
             .collect();
         if rest.is_empty() {
             return Ok(v);
@@ -2280,7 +2288,7 @@ fn m_const_get(
         };
         let mut val = Value::Class(cur.clone());
         for (i, seg) in rest.iter().enumerate() {
-            let found = { cur.borrow().constants.get(*seg).cloned() };
+            let found = { cur.borrow().constants.get(seg).cloned() };
             match found {
                 Some(Value::Class(c)) => {
                     cur = c.clone();

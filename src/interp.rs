@@ -1157,7 +1157,13 @@ impl Interp {
                     rt.const_in(c, name)
                         .or_else(|| rt.object_class.borrow().constants.get(name).cloned())
                 }
-                None => self.lookup_const(None, name),
+                None => {
+                    // A bare `class Foo`/`module Foo` defines or reopens the
+                    // constant in the lexical scope, not in Object (a top-level
+                    // `class B` must not capture a nested `module B`).
+                    let lex = self.const_class();
+                    lex.borrow().constants.get(name).cloned()
+                }
             };
             if last {
                 let existing = match found {

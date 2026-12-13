@@ -226,7 +226,7 @@ The repository contains the upstream mruby core specs in `specs/mruby/`. Current
 | `class.rb` | 46 passed, 3 failed |
 | `array.rb` | 68 passed, 2 failed, 1 skipped |
 | `hash.rb` | 56 passed, 2 failed |
-| `module.rb` | 79 passed, 7 failed |
+| `module.rb` | 81 passed, 5 failed |
 | `string.rb` | 107 passed, 0 failed |
 | `exception.rb` | 48 passed, 0 failed, 2 skipped |
 | `kernel.rb` | 43 passed, 8 failed |

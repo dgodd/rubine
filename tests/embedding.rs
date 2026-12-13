@@ -189,6 +189,52 @@ fn cloned_module_and_lambda_visibility() {
 }
 
 #[test]
+fn nested_module_does_not_reopen_a_toplevel_constant() {
+    let engine = Engine::new();
+    // A bare `module X` defines or reopens X in the lexical scope. It must not
+    // capture a same-named top-level constant (mruby's `Module#const_get`
+    // tests depend on the two staying distinct).
+    let v = engine
+        .eval(
+            r#"
+            module TopLevelB; TOP = 1; end
+            module Holder
+              module TopLevelB; NESTED = 2; end
+            end
+            [Holder::TopLevelB.equal?(TopLevelB),
+             Holder::TopLevelB.const_defined?(:NESTED),
+             TopLevelB.const_defined?(:NESTED)]
+            "#,
+        )
+        .unwrap();
+    let Value::Array(a) = v else {
+        panic!("expected Array, got {v:?}");
+    };
+    let got: Vec<bool> = a.borrow().elems.iter().map(|v| v.truthy()).collect();
+    assert_eq!(got, vec![false, true, false]);
+}
+
+#[test]
+fn const_get_rereads_the_path_after_const_missing() {
+    let engine = Engine::new();
+    // `const_missing` may mutate the path string it is handed; the remaining
+    // `::` segments must be recomputed from the current contents.
+    let out = engine
+        .eval(
+            r#"
+            c = Class.new do
+              def self.path=(s); @path = s; end
+              def self.const_missing(n); @path.replace("A"); self; end
+            end
+            c.path = path = ("A" * 60) + "::" + ("B" * 40)
+            c.const_get(path).equal?(c)
+            "#,
+        )
+        .unwrap();
+    assert!(out.truthy(), "expected const_get to return the receiver");
+}
+
+#[test]
 fn class_variables_are_shared() {
     let engine = Engine::new();
     assert_eq!(
@@ -463,7 +509,7 @@ fn spec_pass_counts_do_not_regress() {
         ("integer", 46, 0),
         ("literals", 9, 1),
         ("methods", 12, 0),
-        ("module", 79, 7),
+        ("module", 81, 5),
         ("proc", 16, 0),
         ("range", 26, 0),
         ("string", 107, 0),
