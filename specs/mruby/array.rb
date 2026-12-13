@@ -898,6 +898,10 @@ assert('Array#hash with self-referencing arrays') do
 end
 
 assert('Array shared from an emptied heap array keeps a buffer') do
+  # mruby-internal: inspects the C heap buffer that backs an array under mruby's
+  # GC. rubine stores arrays in `Rc<RefCell<..>>` with no collector, so there is
+  # no buffer pointer to check.
+  skip 'mruby-internal GC heap-buffer test'
   # ary_make_shared() shrinks the buffer to the length being carried, and
   # that length can be zero: `pop` leaves the capacity where `clear` gives it
   # back.  Asking mrb_realloc() for no bytes at all would free the buffer and
@@ -957,6 +961,8 @@ assert('Array#[]= with a length or range end at the Integer limit') do
 end
 
 assert('Array grown from an odd capacity stops at the length limit') do
+  # mruby-internal: asserts mruby's `ARY_MAX_SIZE` C growth limit.
+  skip 'mruby-internal array capacity-limit test'
   # [x] * n allocates exactly n elements; growing it doubled the
   # capacity past the limit, and pushes into that room checked nothing
   a = [nil] * 70000

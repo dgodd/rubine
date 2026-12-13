@@ -596,12 +596,15 @@ fn spec_pass_counts_do_not_regress() {
     // Floors, not exact values, so unrelated improvements do not fail the
     // build while a regression in a partially-supported spec does.
     let expectations: &[(&str, usize, usize)] = &[
-        ("array", 68, 2),
+        // The only real failures left are the singleton-class/reflection
+        // assertions in `class` and `module`; the mruby-internal cases are
+        // skipped in the spec files (see README "Skipped specs").
+        ("array", 68, 0),
         ("class", 46, 3),
         ("enumerable", 23, 0),
         ("exception", 48, 0),
-        ("float", 31, 1),
-        ("hash", 56, 2),
+        ("float", 31, 0),
+        ("hash", 56, 0),
         ("integer", 46, 0),
         ("literals", 10, 0),
         ("methods", 12, 0),
@@ -635,13 +638,13 @@ fn spec_pass_counts_do_not_regress() {
 }
 
 #[test]
-fn float_spec_has_at_most_one_known_failure() {
-    // `Float::NAN.equal?(Float::NAN)` cannot distinguish two separately
-    // produced NaNs because floats are stored by value, not by identity.
+fn float_spec_passes_with_the_nan_case_skipped() {
+    // `Float::NAN.equal?(Float::NAN)` is skipped: floats are stored by value,
+    // not by identity, so two separately produced NaNs are indistinguishable.
     let engine = Engine::new();
     let report = engine.run_spec(&read_spec("float")).unwrap();
     assert!(
-        report.failed <= 1,
+        report.failed == 0 && report.skipped >= 1,
         "unexpected float failures: {}",
         report.summary()
     );

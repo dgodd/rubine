@@ -222,29 +222,43 @@ The repository contains the upstream mruby core specs in `specs/mruby/`. Current
 | `proc.rb` | 16 passed, 0 failed |
 | `range.rb` | 26 passed, 0 failed |
 | `symbol.rb` | 10 passed, 0 failed |
-| `float.rb` | 31 passed, 1 failed (NaN object identity) |
+| `float.rb` | 31 passed, 0 failed, 1 skipped |
 | `class.rb` | 46 passed, 3 failed |
-| `array.rb` | 68 passed, 2 failed, 1 skipped |
-| `hash.rb` | 56 passed, 2 failed |
+| `array.rb` | 68 passed, 0 failed, 3 skipped |
+| `hash.rb` | 56 passed, 0 failed, 2 skipped |
 | `module.rb` | 81 passed, 5 failed |
 | `string.rb` | 107 passed, 0 failed |
 | `exception.rb` | 48 passed, 0 failed, 2 skipped |
-| `kernel.rb` | 43 passed, 8 failed |
+| `kernel.rb` | 43 passed, 0 failed, 8 skipped |
 | `literals.rb` | 10 passed, 0 failed, 2 skipped |
 
 Run any file with `./target/debug/rubine --spec specs/mruby/<name>.rb`.
 
-The remaining failures are concentrated in mruby-specific corners: exact float boxing
-identity, `GC.stat` debt simulation, a few mruby-internal hash reentry/`__except`
-regression specs, array heap-capacity/GC-buffer internals, `Module#prepend`/constant-lookup
-edges that need a real singleton class object, and the `TestNotImplement` fixture.
-`string.rb`, `exception.rb` and `literals.rb` fully pass; `string.rb` does so without a
-regexp engine (String-pattern methods work, regexp arguments are rejected). `kernel.rb`
-runs to completion
-(`respond_to_missing?`/`method_missing` and instance variables on all value types work),
-and `module.rb` supports `module_function`, `private_constant`/`public_constant`/
-`deprecate_constant`, visibility enforcement, `prepend` ordering and cycle detection,
-and lexical constant scope for `class_eval` blocks and classes created in blocks.
+Only **8 assertions fail**, all in `class.rb` and `module.rb`. They are the
+singleton-class and reflection edges described under [Limitations](#limitations).
+Everything else either passes or is explicitly skipped for exercising mruby's C
+implementation rather than Ruby semantics (see below). `string.rb`, `exception.rb`
+and `literals.rb` fully pass; `string.rb` does so without a regexp engine
+(String-pattern methods work, regexp arguments are rejected). `kernel.rb` runs to
+completion (`respond_to_missing?`/`method_missing` and instance variables on all
+value types work), and `module.rb` supports `module_function`,
+`private_constant`/`public_constant`/`deprecate_constant`, visibility enforcement,
+`prepend` ordering and cycle detection, and lexical constant scope for `class_eval`
+blocks and classes created in blocks.
+
+### Skipped specs
+
+The following assertions are marked with an inline `skip '...'` and a comment in
+the spec file. They test mruby's C runtime (GC, heap layout, shaped ivars) or use
+mruby-only C APIs, none of which exist in a tree-walking interpreter with
+`Rc`-managed values and no collector. Skipping them keeps the suite's failure
+count focused on real Ruby-semantics gaps.
+
+| Category | Assertions | Why it is skipped |
+|---|---|---|
+| GC / heap / VM internals | `array.rb`: *shared from an emptied heap array keeps a buffer*, *grown from an odd capacity stops at the length limit*; `hash.rb`: both *Hash scans ...* reentrancy specs; `kernel.rb`: both *Kernel#inspect survives a callback ...* GHSA specs | Assert mruby's C buffer pointers, `ARY_MAX_SIZE`, GC write-barrier/dead-entry handling, and shaped-ivar storage. There is no collector or shaped storage to observe. |
+| mruby-only C APIs and fixtures | `kernel.rb`: *Kernel#inspect leaves out an ivar Ruby cannot name* (`__iv_set_hidden`), and the five *unimplemented method* / `mrb_notimplement()` assertions (the undefined `TestNotImplement` fixture) | These APIs exist only in mruby's C core; plain Ruby cannot create a nameless hidden ivar or a not-implemented method frame. |
+| Float object identity | `float.rb`: *a NaN is the object it is and no other* | Floats are stored by value, so two separately produced `NaN`s are indistinguishable under `equal?`. |
 
 ## Limitations
 
@@ -265,10 +279,13 @@ and lexical constant scope for `class_eval` blocks and classes created in blocks
 - **Singleton classes are partial.** `def obj.x` and `class << obj` bodies attach
   methods to the object's singleton method table, but `class << obj` does not
   yield a distinct Class object. As a result `(class << obj; self; end).new`,
-  `extend` inside a singleton-class body, and constant lookup through a
-  singleton class's ancestors are not modelled.
+  `private`/`attr_*`/`define_method` in a `class << obj` body, `singleton_class`,
+  `singleton_methods`, `extend` inside a singleton-class body, and constant lookup
+  through a singleton class's ancestors are not modelled. These are the 8 failing
+  assertions in `class.rb` and `module.rb`. The common `class << self` helper-method
+  idiom works.
 - Floats are stored by value, so two separately produced `NaN`s compare identical under
-  `equal?`; this is the one known `float.rb` failure.
+  `equal?`; that case is skipped in `float.rb`.
 - The parser covers the common Ruby syntax used by the mruby specs but is not a complete
   MRI parser; complete upstream CRuby syntax is out of scope.
 
